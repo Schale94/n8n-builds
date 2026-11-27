@@ -2,8 +2,8 @@
 
 An n8n workflow that takes a supplier's product CSV, checks every row against a fixed rule set, and returns a ZIP with:
 
-- `wc_import_001_of_008.csv`, `wc_import_002_of_008.csv`, ...: rows in the WooCommerce product import schema, ready for the built-in importer, split into files of up to 1,000 rows (smaller uploads are safer; 7,250 rows give 8 files)
-- `error_report.csv`: one line per rule hit (row, SKU, rule, action, offending value)
+- `wc_import_001_of_008.csv`, `wc_import_002_of_008.csv`, ...: rows in the WooCommerce product import schema, ready for the built-in importer, split into files of up to 1,000 rows (each upload and import run is shorter; 7,250 rows give 8 files)
+- `error_report.csv`: one line per rule hit (row, SKU, rule, action, offending value); `row` is the data row number, the header is not counted
 - `summary.json`: counts per rule
 
 Everything here runs on **synthetic data**. It is a demo of the automation, not a tested solution for real supplier files (see Limitations).
@@ -14,7 +14,7 @@ A typical B2B scenario: a wholesale exporter with a catalog of several thousand 
 
 ## What it does
 
-Form upload (n8n Form Trigger) -> Parse CSV -> one Code node with the rules -> Zip -> download. Errors in any step end on an error page.
+Form upload (n8n Form Trigger) -> Parse CSV -> one Code node with the rules -> Zip -> download. Errors in Parse CSV, in the Code node and in Zip end on an error page.
 
 | Rule | Check | Action |
 |---|---|---|
@@ -36,7 +36,7 @@ Form upload (n8n Form Trigger) -> Parse CSV -> one Code node with the rules -> Z
 
 ## Results on the synthetic catalog
 
-7,400 rows with 400 injected errors (60 duplicate SKUs, 40 empty names, 50 bad prices, 80 missing HS codes, 70 invalid HS codes, 40 bad countries, 30 bad quantities, 30 missing categories). For rules R01 to R08 the rule set finds every injected error and reports nothing else (`node tests/run_ground_truth.js`, and the same counts from the full n8n form run). R00 (missing SKU) is not part of the test data. 7,250 rows go to the import files (8 files, 250 rows of them drafts), 150 are rejected. The n8n execution log shows about 10 seconds for the form run on a self-hosted instance.
+7,400 rows with 400 injected errors (60 duplicate SKUs, 40 empty names, 50 bad prices, 80 missing HS codes, 70 invalid HS codes, 40 bad countries, 30 bad quantities, 30 missing categories). For rules R01 to R08 the rule set finds every injected error and reports nothing else (`node tests/run_ground_truth.js`, and the same counts from the full n8n form run). R00 (missing SKU) is not part of the test data. 7,250 rows go to the import files (8 files, 250 rows of them drafts), 150 are rejected. The n8n execution log shows about 10 seconds for a full form run on a self-hosted instance, both before and after the split into several import files. The files in `sample-output/` come from one such run.
 
 Because the rules and the test data were written together, this shows that the workflow works as designed. It does not show that the rules cover what real suppliers send.
 
@@ -45,14 +45,15 @@ Because the rules and the test data were written together, this shows that the w
 - A duplicate SKU inside one file: the first row is created, the later one is not imported ("A product with this SKU already exists").
 - An invalid country of origin (for example `GER`) makes the importer reject the whole row. That is why the workflow clears invalid country values and flags the row instead.
 - The importer's own failure report is an on-screen list only, which is why the workflow writes `error_report.csv`.
-- The HS code and country columns (`Commodity code (HS code)`, `Country of origin`) appeared in the importer's column mapping on the 11.3.1 test site; the WooCommerce documentation lists customs columns as new in 11.3. On older versions they may be missing, which was not tested.
+- The HS code and country columns (`Commodity code (HS code)`, `Country of origin`) appeared in the importer's column mapping on the 11.3.1 test site; the importer documentation (https://woocommerce.com/document/product-csv-importer-exporter/, read on 27 Nov 2026) lists customs columns as new in 11.3. On older versions they may be missing, which was not tested.
 - Not tested: how the importer treats an invalid HS code, and whether the duplicate above is counted as skipped or failed.
 
 ## Limitations
 
 - Synthetic data only. Real files will have mistakes this rule set does not anticipate; the rules need adjusting against real data for each client.
-- Input column names are fixed (`item_no, title, category, price, qty, weight_kg, hs_code, origin, description`). Other layouts need a mapping step. Header names are trimmed (spaces and a byte-order mark are tolerated), but they must otherwise match exactly.
+- Input column names are fixed (`item_no, title, category, price, qty, weight_kg, hs_code, origin, description`). Other layouts need a mapping step. Header names are trimmed (spaces are tolerated, and a byte-order mark is tolerated by the Code node; not tested through the n8n CSV parser), but they must otherwise match exactly.
 - Simple products only. No variations, images, tags or attributes.
+- Weight is copied unchanged from the input. It is not checked or escaped.
 - HS code and country checks are format checks, not lookups. A well-formed but wrong code passes.
 - The form is public once the workflow is published, and uploaded files stay in the n8n execution log. Use authentication and execution pruning for anything real.
 - The "Respond When" setting of the Form Trigger must stay on its default. `Using Response Nodes` fails with a 500 error because no Respond to Webhook node exists.

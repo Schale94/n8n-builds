@@ -79,7 +79,7 @@ if (!partsOk) ok = false;
 
 // Header normalisation check: BOM and spaces around header names are tolerated.
 const first = catalog[0];
-const odd = [Object.fromEntries(Object.entries(first).map(([k, v], i) => [(i === 0 ? '﻿' : i === 3 ? ' ' : '') + k + (i === 3 ? ' ' : ''), v]))];
+const odd = [Object.fromEntries(Object.entries(first).map(([k, v], i) => [(i === 0 ? '\uFEFF' : i === 3 ? ' ' : '') + k + (i === 3 ? ' ' : ''), v]))];
 let headerOk = true;
 try { headerOk = processRows(odd).summary.total_rows === 1; } catch (e) { headerOk = false; }
 console.log(`Header with BOM and spaces: ${headerOk ? 'OK' : 'FAIL'}`);
