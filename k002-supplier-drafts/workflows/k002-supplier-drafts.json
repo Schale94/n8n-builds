@@ -1,0 +1,253 @@
+{
+  "name": "K002 Supplier drafts",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Start manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "cfg-sheet", "name": "spreadsheet_id", "value": "YOUR_SPREADSHEET_ID", "type": "string" },
+            { "id": "cfg-max", "name": "max_drafts", "value": 1, "type": "number" }
+          ]
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [224, 0]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "YOUR_SPREADSHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "requests" },
+        "filtersUI": { "values": [{ "lookupColumn": "status", "lookupValue": "new" }] }
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Read new requests",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [448, 0],
+      "credentials": { "googleSheetsOAuth2Api": { "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID", "name": "Google Sheets account" } }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "YOUR_SPREADSHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "events" }
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Read events",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [672, 0],
+      "executeOnce": true,
+      "credentials": { "googleSheetsOAuth2Api": { "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID", "name": "Google Sheets account" } }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "YOUR_SPREADSHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "suppliers" }
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Read suppliers",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [896, 0],
+      "executeOnce": true,
+      "credentials": { "googleSheetsOAuth2Api": { "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID", "name": "Google Sheets account" } }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "YOUR_SPREADSHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "templates" }
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "Read templates",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [1120, 0],
+      "executeOnce": true,
+      "credentials": { "googleSheetsOAuth2Api": { "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID", "name": "Google Sheets account" } }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const reqs = $('Read new requests').all().map(i => i.json);\nconst events = {};\n$('Read events').all().forEach(i => { events[String(i.json.event_id || '')] = i.json; });\nconst suppliers = {};\n$('Read suppliers').all().forEach(i => { suppliers[String(i.json.supplier_id || '')] = i.json; });\nconst templates = {};\n$('Read templates').all().forEach(i => { templates[String(i.json.template_key || '')] = i.json; });\n\nfunction validDate(s) {\n  const p = String(s || '').split('-');\n  if (p.length !== 3 || p[0].length !== 4 || p[1].length !== 2 || p[2].length !== 2) return false;\n  const y = Number(p[0]); const m = Number(p[1]); const d = Number(p[2]);\n  if (!(y > 0 && m > 0 && d > 0)) return false;\n  const dt = new Date(Date.UTC(y, m - 1, d));\n  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;\n}\nfunction validEmail(s) {\n  const e = String(s || '');\n  const at = e.indexOf('@');\n  return at > 0 && e.indexOf(' ') < 0 && e.indexOf('@', at + 1) < 0 && e.indexOf('.', at) > at + 1 && e.charAt(e.length - 1) !== '.';\n}\nfunction fill(text, vals) {\n  let out = String(text || '');\n  Object.keys(vals).forEach(k => { out = out.split('{{' + k + '}}').join(String(vals[k])); });\n  return out;\n}\n\nconst out = [];\nreqs.forEach(r => {\n  const base = { request_id: r.request_id, row_number: r.row_number };\n  const ev = events[String(r.event_id || '')];\n  const su = suppliers[String(r.supplier_id || '')];\n  const tp = templates[String(r.template_key || '')];\n  let reason = '';\n  if (!ev) reason = 'unknown_event';\n  else if (!su) reason = 'unknown_supplier';\n  else if (!tp) reason = 'unknown_template';\n  else if (!validEmail(su.email)) reason = 'bad_supplier_email';\n  else if (!validDate(ev.event_date)) reason = 'bad_event_date';\n  if (reason) { out.push({ json: Object.assign({}, base, { valid: false, reason: reason }) }); return; }\n  const vals = { couple: ev.couple, event_date: ev.event_date, venue: ev.venue, guest_count: ev.guest_count, supplier_name: su.name };\n  const subject = fill(tp.subject, vals);\n  const message = fill(tp.body, vals);\n  if (subject.indexOf('{{') >= 0 || message.indexOf('{{') >= 0) { out.push({ json: Object.assign({}, base, { valid: false, reason: 'unfilled_placeholder' }) }); return; }\n  out.push({ json: Object.assign({}, base, { valid: true, reason: '', to: su.email, subject: subject, message: message }) });\n});\nreturn out;"
+      },
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "Validate and build drafts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1344, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "valid-check",
+              "leftValue": "={{ $json.valid ? \"yes\" : \"no\" }}",
+              "rightValue": "yes",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Only valid requests",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [1568, 0]
+    },
+    {
+      "parameters": {
+        "maxItems": "={{ $(\"Config\").first().json.max_drafts }}"
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Limit drafts",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [1792, 0]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": { "sendTo": "={{ $json.to }}" }
+      },
+      "id": "a1000000-0000-4000-8000-000000000010",
+      "name": "Create Gmail draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [2016, 0],
+      "onError": "continueRegularOutput",
+      "credentials": { "gmailOAuth2": { "id": "YOUR_GMAIL_CREDENTIAL_ID", "name": "Gmail account" } }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const planned = $('Validate and build drafts').all().map(i => i.json);\nlet attempted = [];\nlet results = [];\ntry { attempted = $('Limit drafts').all().map(i => i.json); results = $('Create Gmail draft').all(); } catch (e) { attempted = []; results = []; }\nconst stamp = new Date().toISOString();\nconst execId = String($execution.id || '');\nconst byRequest = {};\nresults.forEach((it, idx) => {\n  const pi = it.pairedItem && it.pairedItem.item !== undefined ? it.pairedItem.item : idx;\n  const src = attempted[pi];\n  if (src) byRequest[src.request_id] = it.json;\n});\nconst updates = [];\nconst logRows = [];\nlet drafted = 0; let errors = 0; let failed = 0;\nplanned.forEach(p => {\n  const row = p.row_number;\n  if (!p.valid) {\n    errors += 1;\n    updates.push({ range: 'requests!E' + row + ':G' + row, values: [['error', '', stamp]] });\n    logRows.push([stamp, p.request_id, 'error', p.reason, '', execId]);\n    return;\n  }\n  const res = byRequest[p.request_id];\n  if (!res) return;\n  if (res.error || !res.id) {\n    failed += 1;\n    logRows.push([stamp, p.request_id, 'draft_failed', String(res.error || 'no draft id'), '', execId]);\n    return;\n  }\n  drafted += 1;\n  updates.push({ range: 'requests!E' + row + ':G' + row, values: [['drafted', String(res.id), stamp]] });\n  logRows.push([stamp, p.request_id, 'drafted', '', String(res.id), execId]);\n});\nreturn [{ json: { updates: updates, logRows: logRows, counts: { planned: planned.length, drafted: drafted, errors: errors, draft_failed: failed } } }];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000011",
+      "name": "Collect results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2240, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $(\"Config\").first().json.spreadsheet_id }}/values:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { valueInputOption: \"RAW\", data: $json.updates } }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000012",
+      "name": "Write statuses to requests",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [2464, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": { "googleSheetsOAuth2Api": { "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID", "name": "Google Sheets account" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $(\"Config\").first().json.spreadsheet_id }}/values/log!A:F:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { values: $(\"Collect results\").first().json.logRows } }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000013",
+      "name": "Append rows to log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [2688, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": { "googleSheetsOAuth2Api": { "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID", "name": "Google Sheets account" } }
+    }
+    ,
+    {
+      "parameters": { "mode": "append" },
+      "id": "a1000000-0000-4000-8000-000000000014",
+      "name": "Join branches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [2128, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.updates.length > 0 ? \"yes\" : \"no\" }}",
+              "rightValue": "yes",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000015",
+      "name": "Has status updates",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [2352, 0]
+    }
+  ],
+  "connections": {
+    "Start manually": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Config": { "main": [[{ "node": "Read new requests", "type": "main", "index": 0 }]] },
+    "Read new requests": { "main": [[{ "node": "Read events", "type": "main", "index": 0 }]] },
+    "Read events": { "main": [[{ "node": "Read suppliers", "type": "main", "index": 0 }]] },
+    "Read suppliers": { "main": [[{ "node": "Read templates", "type": "main", "index": 0 }]] },
+    "Read templates": { "main": [[{ "node": "Validate and build drafts", "type": "main", "index": 0 }]] },
+    "Validate and build drafts": { "main": [[{ "node": "Only valid requests", "type": "main", "index": 0 }]] },
+    "Only valid requests": { "main": [[{ "node": "Limit drafts", "type": "main", "index": 0 }], [{ "node": "Join branches", "type": "main", "index": 1 }]] },
+    "Limit drafts": { "main": [[{ "node": "Create Gmail draft", "type": "main", "index": 0 }]] },
+    "Create Gmail draft": { "main": [[{ "node": "Join branches", "type": "main", "index": 0 }]] },
+    "Join branches": { "main": [[{ "node": "Collect results", "type": "main", "index": 0 }]] },
+    "Collect results": { "main": [[{ "node": "Has status updates", "type": "main", "index": 0 }]] },
+    "Has status updates": { "main": [[{ "node": "Write statuses to requests", "type": "main", "index": 0 }], [{ "node": "Append rows to log", "type": "main", "index": 0 }]] },
+    "Write statuses to requests": { "main": [[{ "node": "Append rows to log", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Europe/Zagreb" },
+  "pinData": {}
+}

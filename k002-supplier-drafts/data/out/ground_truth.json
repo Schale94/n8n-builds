@@ -1,0 +1,15 @@
+{
+  "seed": 20261127,
+  "requests_total": 120,
+  "status_new": 116,
+  "already_drafted_skipped": 4,
+  "expected_drafts": 104,
+  "expected_errors_total": 12,
+  "expected_errors_by_reason": {
+    "bad_event_date": 2,
+    "unknown_supplier": 3,
+    "unknown_event": 3,
+    "unknown_template": 2,
+    "bad_supplier_email": 2
+  }
+}

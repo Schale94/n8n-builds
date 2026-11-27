@@ -1,0 +1,21 @@
+template_key,subject,body
+availability,Availability on {{event_date}} - {{couple}},"Hello {{supplier_name}},
+
+Are you available on {{event_date}} at {{venue}} for about {{guest_count}} guests ({{couple}})?
+
+Kind regards"
+quote,Quote request - {{couple}},"Hello {{supplier_name}},
+
+Please send a quote for {{couple}}, {{event_date}}, {{venue}}, {{guest_count}} guests.
+
+Kind regards"
+confirm,Booking confirmation - {{event_date}},"Hello {{supplier_name}},
+
+We confirm {{couple}} on {{event_date}} at {{venue}}.
+
+Kind regards"
+details,Final details - {{couple}},"Hello {{supplier_name}},
+
+Final guest count for {{couple}} is {{guest_count}} ({{event_date}}, {{venue}}).
+
+Kind regards"
