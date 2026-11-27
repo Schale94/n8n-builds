@@ -1,0 +1,11 @@
+Type,SKU,Name,Published,Regular price,In stock?,Stock,Weight (kg),Categories,Description,Commodity code (HS code),Country of origin,meta:k018_review
+simple,PROBE-001,Steel Bolt M8,1,1.20,1,100,0.05,Fasteners > Bolts,Probe item 1,731815,DE,
+simple,PROBE-002,Brass Nut M8,1,0.80,1,250,0.02,Fasteners > Nuts,Probe item 2,731816,IT,
+simple,PROBE-003,Zinc Washer M8,1,0.10,1,900,0.01,Fasteners > Washers,Probe item 3,731822,PL,
+simple,PROBE-004,Copper Hinge 32mm,1,4.50,1,40,0.30,Hardware > Hinges,Probe item 4,830210,CN,
+simple,PROBE-005,Steel Bracket 20mm,1,2.35,1,75,0.20,Hardware > Brackets,Probe item 5,830242,TR,
+simple,PROBE-006,Nylon Valve 1/2in,-1,9.90,1,15,0.40,Plumbing > Valves,Probe item 6 (HS missing),,ES,hs_missing
+simple,PROBE-002,Brass Nut M8 DUPLICATE,1,0.95,1,10,0.02,Fasteners > Nuts,Probe item 7 (duplicate of 002),731816,IT,
+simple,PROBE-008,Rubber Gasket 32mm,-1,0.65,1,300,0.03,Sealing > Gaskets,Probe item 8 (origin invalid),401693,GER,origin_invalid
+simple,PROBE-009,Bronze Bearing 20mm,1,14.00,1,20,0.90,Industrial > Bearings,Probe item 9,848210,HR,
+simple,PROBE-010,Aluminium Spring M6,1,1.75,1,60,0.04,Industrial > Springs,Probe item 10,732010,CZ,
