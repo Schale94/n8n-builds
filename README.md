@@ -8,7 +8,11 @@ Real problems people have in daily computer work, fixed with n8n. Built in publi
 - Time cap: 6 hours per build. What isn't finished goes under "Next".
 
 ## Builds
-None yet.
+- [k001-order-to-invoice](k001-order-to-invoice): a sales order row in a Google Sheet becomes a draft invoice and packing list as PDFs; a person approves with one status cell.
+- [k003-wismo-chatbot](k003-wismo-chatbot): an order-status chatbot. An LLM handles the language, code handles the facts. Needs an OpenRouter key.
+- [k018-woocommerce-csv](k018-woocommerce-csv): a supplier product CSV is validated, mapped to the WooCommerce import schema and returned as a ZIP with a report. No LLM.
+- [k011-sheet-alerts](k011-sheet-alerts): a Google Sheet that warns you by itself: one email per run listing newly overdue invoices and low stock. No LLM.
+- [k002-supplier-drafts](k002-supplier-drafts): Sheet rows become Gmail drafts for suppliers. It never sends. No LLM.
 
 ## Notes
 - All demo data is synthetic. No customer data, no credentials.
