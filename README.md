@@ -13,6 +13,7 @@ Real problems people have in daily computer work, fixed with n8n. Built in publi
 - [k018-woocommerce-csv](k018-woocommerce-csv): a supplier product CSV is validated, mapped to the WooCommerce import schema and returned as a ZIP with a report. No LLM.
 - [k011-sheet-alerts](k011-sheet-alerts): a Google Sheet that warns you by itself: one email per run listing newly overdue invoices and low stock. No LLM.
 - [k002-supplier-drafts](k002-supplier-drafts): Sheet rows become Gmail drafts for suppliers. It never sends. No LLM.
+- [k020-invoice-intake](k020-invoice-intake): invoice PDFs from Gmail are read with fixed rules, saved to Drive and listed in a Sheet; duplicates and doubtful ones are flagged. No LLM.
 
 ## Notes
 - All demo data is synthetic. No customer data, no credentials.

@@ -1,0 +1,34 @@
+file,supplier,invoice_number,issue_date,net,vat,total,currency,parse_status,parse_flags,note
+inv_01.pdf,Kamen i Cement d.o.o.,2026-0401,2026-11-25,8900.50,2225.13,11125.63,EUR,ok,,
+inv_02.pdf,Drvo Plus d.o.o.,2026-0402,2026-11-15,10536.00,2634.00,13170.00,EUR,ok,,
+inv_03.pdf,Elektro Servis d.o.o.,2026-0403,2026-11-16,2699.60,674.90,3374.50,EUR,ok,,
+inv_04.pdf,Boja i Lak d.o.o.,2026-0404,2026-11-22,1135.90,283.98,1419.88,EUR,ok,,
+inv_05.pdf,Kamen i Cement d.o.o.,2026-0405,2026-11-04,1629.00,407.25,2036.25,EUR,ok,,
+inv_06.pdf,Drvo Plus d.o.o.,2026-0406,2026-11-21,824.00,206.00,1030.00,EUR,ok,,
+inv_07.pdf,Elektro Servis d.o.o.,2026-0407,2026-11-09,573.50,143.38,716.88,EUR,ok,,
+inv_08.pdf,Boja i Lak d.o.o.,2026-0408,2026-11-21,5512.20,1378.05,6890.25,EUR,ok,,
+inv_09.pdf,Northfield Timber Ltd,INV-10263,2026-11-24,1096.00,274.00,1370.00,EUR,ok,,
+inv_10.pdf,Brightline Electrical Ltd,INV-10270,2026-11-21,70.70,17.68,88.38,EUR,ok,,
+inv_11.pdf,Harbor Glass Supply,INV-10277,2026-11-04,1165.50,291.38,1456.88,EUR,ok,,
+inv_12.pdf,Northfield Timber Ltd,INV-10284,2026-11-18,7433.70,1858.43,9292.13,EUR,ok,,
+inv_13.pdf,Brightline Electrical Ltd,INV-10291,2026-11-25,938.00,234.50,1172.50,EUR,ok,,
+inv_14.pdf,Harbor Glass Supply,INV-10298,2026-11-23,144.80,36.20,181.00,EUR,ok,,
+inv_15.pdf,Northfield Timber Ltd,INV-10305,2026-11-24,10915.00,2728.75,13643.75,EUR,ok,,
+inv_16.pdf,Brightline Electrical Ltd,INV-10312,2026-11-06,975.50,243.88,1219.38,EUR,ok,,
+inv_17.pdf,Celik Gradnja d.o.o.,F-2026/151,2026-11-09,9725.00,2431.25,12156.25,EUR,ok,,
+inv_18.pdf,Staklo Centar d.o.o.,F-2026/154,2026-11-22,509.60,127.40,637.00,EUR,ok,,
+inv_19.pdf,Krov Majstor d.o.o.,F-2026/157,2026-11-22,1817.50,454.38,2271.88,EUR,ok,,
+inv_20.pdf,Celik Gradnja d.o.o.,F-2026/160,2026-11-23,1841.80,460.45,2302.25,EUR,ok,,
+inv_21.pdf,Staklo Centar d.o.o.,F-2026/163,2026-11-27,435.60,108.90,544.50,EUR,ok,,
+inv_22.pdf,Krov Majstor d.o.o.,F-2026/166,2026-11-04,2446.00,611.50,3057.50,EUR,ok,,
+inv_23.pdf,Celik Gradnja d.o.o.,F-2026/169,2026-11-03,128.50,32.13,160.63,EUR,ok,,
+inv_24.pdf,Staklo Centar d.o.o.,F-2026/172,2026-11-13,8813.30,2203.33,11016.63,EUR,ok,,
+inv_25.pdf,Elektro Servis d.o.o.,2026-0403,2026-11-16,2699.60,674.90,3374.50,EUR,ok,,duplicate of inv_03
+inv_26.pdf,Harbor Glass Supply,INV-10277,2026-11-04,1165.50,291.38,1456.88,EUR,ok,,duplicate of inv_11
+inv_27.pdf,Krov Majstor d.o.o.,F-2026/157,2026-11-22,1817.50,454.38,2271.88,EUR,ok,,duplicate of inv_19
+inv_28.pdf,Kamen i Cement d.o.o.,2026-0405,2026-11-04,1729.00,432.25,2161.25,EUR,ok,,"conflict with inv_05 (same supplier and number, different total)"
+inv_29.pdf,,,,,,,,needs_review,no_text_layer,image-only PDF
+inv_30.pdf,,,,,,,,needs_review,no_text_layer,image-only PDF
+inv_31.pdf,Zidar Brzi obrt,,,,,,EUR,needs_review,unknown_layout,unknown layout (supplier and currency are still found)
+inv_32.pdf,Kamen i Cement d.o.o.,2026-0932,2026-11-14,1126.90,281.73,1418.63,EUR,needs_review,sum_mismatch,total is 10.00 higher than net+vat
+inv_33.pdf,Drvo Plus d.o.o.,2026-0933,2027-03-01,1237.80,309.45,1547.25,EUR,needs_review,date_out_of_range,issue date in the future

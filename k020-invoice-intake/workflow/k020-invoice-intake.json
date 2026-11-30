@@ -1,0 +1,421 @@
+{
+  "name": "K020 invoice intake (Gmail or form to Drive and Sheet)",
+  "nodes": [
+    {
+      "name": "Upload invoices",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "formTitle": "K020 invoices (synthetic test)",
+        "formDescription": "Synthetic invoice PDFs only.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Invoice PDFs",
+              "fieldType": "file",
+              "multipleFiles": true,
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived"
+      },
+      "id": "2b17aa2a-4fd6-5be1-9c4e-d16d5f55b81d"
+    },
+    {
+      "name": "Gmail invoices",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "authentication": "oAuth2",
+        "event": "messageReceived",
+        "simple": false,
+        "maxResults": 10,
+        "filters": {
+          "q": "subject:K020 has:attachment filename:pdf",
+          "readStatus": "both"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      },
+      "id": "85c51dc9-5f47-51a2-91db-be8001604d35"
+    },
+    {
+      "name": "Split files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Node \"Split files\" (Code, run once for all items).\n// One item per PDF attachment. Gmail trigger items carry attachments as binary properties\n// (attachment_0, attachment_1, ...); the form trigger carries uploaded files. Non-PDF files are skipped.\nconst out = [];\nfor (const item of $input.all()) {\n  const mid = (item.json && item.json.id) ? String(item.json.id) : '';\n  const ts = (item.json && item.json.date) ? (Date.parse(item.json.date) || 0) : 0;\n  for (const key of Object.keys(item.binary || {})) {\n    const b = item.binary[key];\n    const name = String(b.fileName || key);\n    if (!(String(b.mimeType || '') === 'application/pdf' || /\\.pdf$/i.test(name))) continue;\n    out.push({ json: { fileName: name, gmail_message_id: mid, received_ts: ts }, binary: { data: b } });\n  }\n}\nif (!out.length) throw new Error('No PDF attachments in submission');\n// oldest message first, so the earliest copy of an invoice is the original and later copies are duplicates\nout.sort((a, b) => (a.json.received_ts - b.json.received_ts) || (a.json.gmail_message_id + a.json.fileName).localeCompare(b.json.gmail_message_id + b.json.fileName));\nreturn out;\n"
+      },
+      "id": "bed2fb51-adc1-51f4-85e7-9644867c63c4"
+    },
+    {
+      "name": "Extract PDF text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {
+          "joinPages": true,
+          "keepSource": "both"
+        }
+      },
+      "id": "bfb694b4-2f40-515f-94c8-0889c685db41"
+    },
+    {
+      "name": "Parse invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Node \"Parse invoice\" (Code, run once for each item). Deterministic parser, no LLM.\n// Input: $json.text (text layer of the PDF) and $json.fileName. Output: one flat item, binary passed through.\nfunction parseInvoice(text, fileName, nowMs) {\n  const flags = [];\n  const out = { fileName: fileName, supplier: '', invoice_number: '', issue_date: '', net: null, vat: null, total: null, currency: '', status: 'ok', flags: '', dup_key: '' };\n  const raw = typeof text === 'string' ? text : '';\n  if (raw.trim().length < 20) { out.status = 'needs_review'; out.flags = 'no_text_layer'; return out; }\n  const lines = raw.split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);\n  out.supplier = lines[0] || '';\n  const parseAmount = (s) => {\n    let t = String(s).replace(/[^\\d.,]/g, '');\n    if (!t) return null;\n    const c = t.lastIndexOf(','), d = t.lastIndexOf('.');\n    if (c >= 0 && d >= 0) t = c > d ? t.replace(/\\./g, '').replace(',', '.') : t.replace(/,/g, '');\n    else if (c >= 0) t = /^\\d{1,3}(,\\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.');\n    else if (d >= 0) t = /^\\d{1,3}(\\.\\d{3})+$/.test(t) ? t.replace(/\\./g, '') : t;\n    const n = Number(t);\n    return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;\n  };\n  const parseDate = (s) => {\n    let y, mo, d;\n    let m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(s);\n    if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }\n    else {\n      m = /^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})\\.?$/.exec(s);\n      if (!m) return null;\n      y = +m[3]; mo = +m[2]; d = +m[1];\n    }\n    const dt = new Date(Date.UTC(y, mo - 1, d));\n    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;\n    return String(y) + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');\n  };\n  const find = (rules, conv, name) => {\n    for (const re of rules) {\n      const vals = [];\n      for (const ln of lines) { const m = re.exec(ln); if (m) { const v = conv(m[1]); if (v !== null && v !== '') vals.push(v); } }\n      if (vals.length) { if (new Set(vals).size > 1) flags.push('ambiguous_field:' + name); return vals[0]; }\n    }\n    return null;\n  };\n  const AMT = '([\\\\d][\\\\d.,]*)';\n  const num = find([/^(?:RAČUN|Račun)\\s*br(?:\\.|\\b)\\s*:?\\s*([A-Za-z0-9][A-Za-z0-9\\-\\/]*)/i, /^Broj dokumenta\\s*:?\\s*([A-Za-z0-9][A-Za-z0-9\\-\\/]*)/i, /^Invoice\\s*(?:No\\.?|Number|#)\\s*:?\\s*([A-Za-z0-9][A-Za-z0-9\\-\\/]*)/i], v => v, 'invoice_number');\n  const dateRaw = find([/^(?:Datum izdavanja|Issue date)\\s*:?\\s*(\\S+)/i, /^(?:Datum|Date)\\s*:\\s*(\\S+)/i], v => v, 'issue_date');\n  const net = find([new RegExp('^(?:Osnovica|Ukupno bez PDV-a|Subtotal|Net amount)\\\\s*:?\\\\s*' + AMT, 'i')], parseAmount, 'net');\n  const vat = find([new RegExp('^(?:PDV|VAT)(?:\\\\s*\\\\(?\\\\d+(?:[.,]\\\\d+)?\\\\s*%\\\\)?)?\\\\s*:?\\\\s*' + AMT, 'i')], parseAmount, 'vat');\n  const total = find([new RegExp('^(?:Ukupno za platiti|Total due|Ukupno s PDV-om|Total)\\\\s*:?\\\\s*' + AMT, 'i')], parseAmount, 'total');\n  const totalLine = lines.find(l => /^(?:Ukupno za platiti|Total due|Ukupno s PDV-om|Total)/i.test(l)) || '';\n  const cm = /\\b(EUR|USD|GBP)\\b/.exec(totalLine) || /\\b(EUR|USD|GBP)\\b/.exec(raw);\n  const currency = cm ? cm[1] : (/€/.test(totalLine) ? 'EUR' : '');\n  const issue = dateRaw ? parseDate(dateRaw) : null;\n  if (dateRaw && !issue) flags.push('ambiguous_field:issue_date');\n  out.invoice_number = num || ''; out.issue_date = issue || ''; out.net = net; out.vat = vat; out.total = total; out.currency = currency;\n  const missing = [];\n  if (!out.invoice_number) missing.push('invoice_number');\n  if (!dateRaw) missing.push('issue_date');\n  if (net === null) missing.push('net');\n  if (vat === null) missing.push('vat');\n  if (total === null) missing.push('total');\n  if (!currency) missing.push('currency');\n  if (missing.length >= 4) flags.push('unknown_layout');\n  else if (missing.length) flags.push('missing_field:' + missing.join(','));\n  if (net !== null && vat !== null && total !== null && Math.abs(net + vat - total) > 0.05) flags.push('sum_mismatch');\n  if (issue) {\n    const t = Date.parse(issue + 'T00:00:00Z');\n    if (t > nowMs + 86400000 || t < nowMs - 400 * 86400000) flags.push('date_out_of_range');\n  }\n  out.flags = flags.join(';');\n  out.status = flags.length ? 'needs_review' : 'ok';\n  const norm = s => String(s).toLowerCase().replace(/đ/g, 'dj').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]/g, '');\n  out.dup_key = [norm(out.supplier), norm(out.invoice_number), total === null ? '' : total.toFixed(2)].join('|');\n  return out;\n}\nreturn { json: parseInvoice($json.text, $json.fileName, Date.now()), binary: $input.item.binary };\n"
+      },
+      "id": "c3db4115-43fd-5489-b5a9-ad11a4a656aa"
+    },
+    {
+      "name": "Read existing rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        80
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "List 1"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "ff76c5a4-84b2-5317-a33a-08d7e96ae9c6"
+    },
+    {
+      "name": "Decide duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Node \"Decide duplicates\" (Code, run once for all items).\n// Input: rows already in the Sheet (from \"Read existing rows\"). Parsed invoices come from \"Parse invoice\".\n// duplicate = same supplier + invoice number + total as a known row (PDF is not uploaded again).\n// conflict  = same supplier + invoice number, different total (needs_review, uploaded).\n// Files without a complete key (no text layer, unknown layout) cannot be matched and are always uploaded.\nconst parsed = $('Parse invoice').all();\nconst split = $('Split files').all();\nconst sn = k => k.split('|').slice(0, 2).join('|');\nconst complete = k => { const p = String(k || '').split('|'); return p.length === 3 && !!p[0] && !!p[1] && !!p[2]; };\nconst known = new Map();\nconst byNum = new Map();\nfor (const it of $input.all()) {\n  const r = it.json;\n  if (!r.dup_key || r.status === 'duplicate' || r.status === 'error' || !r.drive_link || !complete(r.dup_key)) continue;\n  if (!known.has(r.dup_key)) known.set(r.dup_key, { file: r.file_name, id: (r.gmail_message_id || '') + '|' + r.file_name, link: r.drive_link });\n  if (!r.dup_of && !byNum.has(sn(r.dup_key))) byNum.set(sn(r.dup_key), { file: r.file_name });\n}\nconst safe = s => String(s || 'unknown').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');\nconst out = [];\nfor (let i = 0; i < parsed.length; i++) {\n  const p = parsed[i];\n  const j = p.json;\n  const mid = (split[i] && split[i].json && split[i].json.gmail_message_id) || '';\n  const flags = j.flags ? String(j.flags).split(';').filter(Boolean) : [];\n  let status = j.status, dup_of = '', ref = '', link = '', action = 'upload';\n  const key = j.dup_key;\n  if (complete(key) && !flags.includes('no_text_layer') && !flags.includes('unknown_layout')) {\n    const me = { file: j.fileName, id: mid + '|' + j.fileName, link: '' };\n    if (known.has(key)) { const k = known.get(key); status = 'duplicate'; dup_of = k.file; link = k.link; ref = k.id; action = 'skip'; }\n    else if (byNum.has(sn(key))) { status = 'needs_review'; flags.push('conflict'); dup_of = byNum.get(sn(key)).file; known.set(key, me); }\n    else { known.set(key, me); byNum.set(sn(key), { file: j.fileName }); }\n  }\n  const drive_name = (j.total === null || !j.issue_date) ? 'unparsed_' + j.fileName : j.issue_date + '_' + safe(j.supplier) + '_' + Number(j.total).toFixed(2) + '.pdf';\n  out.push({ json: Object.assign({}, j, { gmail_message_id: mid, status, flags: flags.join(';'), dup_of, ref, drive_link: link, action, drive_name }), binary: p.binary });\n}\nreturn out;\n"
+      },
+      "id": "4ca78aab-2c08-5258-b22b-6f10deed0155"
+    },
+    {
+      "name": "Needs upload?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "upload"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "932b6e17-fd90-56e9-83cd-ba10ed56fc46"
+    },
+    {
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1568,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $json.drive_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_DRIVE_FOLDER_ID"
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      },
+      "id": "0fb62ce6-ee9f-5c2a-85ae-06949095d4ab"
+    },
+    {
+      "name": "Join branches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1792,
+        80
+      ],
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "1dd2f744-b858-553e-9373-e17ea8a9ff04"
+    },
+    {
+      "name": "Build rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Node \"Build rows\" (Code, run once for all items).\n// Combines the decisions with the Drive upload results (same order as the items that were uploaded)\n// and returns one Sheet row per invoice. A failed upload becomes status \"error\".\nconst dec = $('Decide duplicates').all();\nlet ups = [];\ntry { ups = $('Upload to Drive').all(); } catch (e) { ups = []; }\nconst linkByFile = {};\nlet idx = 0;\nconst now = new Date().toISOString();\nconst rows = [];\nfor (const d of dec) {\n  const j = d.json;\n  let status = j.status;\n  const flags = j.flags ? String(j.flags).split(';').filter(Boolean) : [];\n  let link = j.drive_link;\n  if (j.action === 'upload') {\n    const u = ups[idx++];\n    if (u && u.json && u.json.webViewLink) { link = u.json.webViewLink; linkByFile[(j.gmail_message_id || '') + '|' + j.fileName] = link; }\n    else { status = 'error'; flags.push('upload_failed'); }\n  }\n  rows.push({ j, status, flags, link });\n}\nconst v = x => (x === null || x === undefined ? '' : x);\nreturn rows.map(r => ({ json: {\n  received_at: now, gmail_message_id: r.j.gmail_message_id || 'form-test', file_name: r.j.fileName, supplier: r.j.supplier,\n  invoice_number: r.j.invoice_number, issue_date: r.j.issue_date, net: v(r.j.net), vat: v(r.j.vat), total: v(r.j.total),\n  currency: r.j.currency, status: r.status, flags: r.flags.join(';'),\n  drive_link: r.j.action === 'skip' ? (r.link || linkByFile[r.j.ref] || '') : r.link,\n  dup_of: r.j.dup_of, dup_key: r.j.dup_key\n} }));\n"
+      },
+      "id": "60332428-0eef-5a88-8feb-50ccef3595dc"
+    },
+    {
+      "name": "Append rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        80
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "List 1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": []
+        },
+        "options": {
+          "useAppend": true,
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "ae80943a-6727-5b0c-9d16-94157b6ed278"
+    }
+  ],
+  "connections": {
+    "Upload invoices": {
+      "main": [
+        [
+          {
+            "node": "Split files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail invoices": {
+      "main": [
+        [
+          {
+            "node": "Split files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split files": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF text": {
+      "main": [
+        [
+          {
+            "node": "Parse invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse invoice": {
+      "main": [
+        [
+          {
+            "node": "Read existing rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read existing rows": {
+      "main": [
+        [
+          {
+            "node": "Decide duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide duplicates": {
+      "main": [
+        [
+          {
+            "node": "Needs upload?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Join branches",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Needs upload?": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Drive": {
+      "main": [
+        [
+          {
+            "node": "Join branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Join branches": {
+      "main": [
+        [
+          {
+            "node": "Build rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rows": {
+      "main": [
+        [
+          {
+            "node": "Append rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Zagreb"
+  }
+}
