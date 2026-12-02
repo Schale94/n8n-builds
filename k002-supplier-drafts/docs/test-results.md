@@ -19,7 +19,14 @@ Timings: execution 279 (103 drafts) took 54 s. Cost: 0 EUR, no LLM.
 
 ## Not covered
 
-- A real failing Gmail call and the real Google Sheets response to an empty log append (scenarios 5, 9 and 10 used pinned data).
+- The real Google Sheets response to an empty log append (never sent live).
+- Real Gmail failures other than a rejected address (quota, expired credential), and a live mixed pass with one success and one failure.
 - Draft content as rendered in Gmail (two drafts checked by hand; the rest in n8n only).
 - Real data, a scheduled trigger, a clean-instance import.
 - Duplicate protection if the status write fails after drafts exist.
+
+## Real Gmail failure (2 Dec 2026, execution 298, not pinned)
+
+One synthetic supplier (S026) and request (R128) were added to the demo Sheet only; they are not in `data/out/` or in the ground truth. The address has a double dot in the domain and passes the workflow's own check. Gmail answered `Bad request - please check your parameters`. The workflow logged `draft_failed`, skipped the status write (`updates` was empty), appended the log row and left the request as `new`. Afterwards R128 was set to `error` by hand so that it is not retried.
+
+Execution 299, with no `new` rows, stopped after `Read new requests`; no later node ran and nothing was appended to the log.

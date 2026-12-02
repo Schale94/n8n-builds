@@ -42,7 +42,7 @@ Credentials needed: Google Sheets OAuth2 (read and write) and Gmail OAuth2 (crea
 - Drafts only. Sending is out of scope on purpose.
 - Email validation is deliberately simple (an `@`, a dot after it, no spaces).
 - If the status write-back fails after drafts were created, the next run would create them again. The write has retries (3 attempts) but no error branch and no log entry, because the log is written after it. There is no deduplication. Reading the sheets has no error branch either.
-- A Gmail failure is logged as `draft_failed` and leaves the row as `new`, so the next run tries it again. The `Has status updates` node skips the status write when there is nothing to write. This was tested only with pinned data (executions 286 to 289): it shows our handling, not the real shape of a Gmail error or Google's real responses.
+- A Gmail failure is logged as `draft_failed` and leaves the row as `new`, so the next run tries it again. An address that passes the simple check but is rejected by Gmail is therefore retried on every run until someone fixes it. The `Has status updates` node skips the status write when there is nothing to write. One real failure was tested (an address with a double dot in the domain, see `docs/test-results.md`); other failure cases used pinned data only.
 - Timestamps are written in UTC, although the workflow timezone is Europe/Zagreb. Fine for a synthetic demo; format them locally for real use.
 - Tested on synthetic data only; real sheets will have messier data.
 - Not published or scheduled: it starts from the Manual Trigger.
