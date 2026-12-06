@@ -1,10 +1,10 @@
-# n8n-builds
+﻿# n8n-builds
 Real problems people have in daily computer work, fixed with n8n. Built in public.
 
 ## How it works
 - One folder per build: workflow.json (importable, no credentials), README.md, synthetic sample data.
 - Every build starts from a real source (a person's question or a job post), described anonymously.
-- Each build README: Problem · Source type · Solution · Limits · How to import · Cost to run.
+- Each build README: Problem Â· Source type Â· Solution Â· Limits Â· How to import Â· Cost to run.
 - Time cap: 6 hours per build. What isn't finished goes under "Next".
 
 ## Builds
@@ -14,7 +14,8 @@ Real problems people have in daily computer work, fixed with n8n. Built in publi
 - [k011-sheet-alerts](k011-sheet-alerts): a Google Sheet that warns you by itself: one email per run listing newly overdue invoices and low stock. No LLM.
 - [k002-supplier-drafts](k002-supplier-drafts): Sheet rows become Gmail drafts for suppliers. It never sends. No LLM.
 - [k020-invoice-intake](k020-invoice-intake): invoice PDFs from Gmail are read with fixed rules, saved to Drive and listed in a Sheet; duplicates and doubtful ones are flagged. No LLM.
+- [k030-lead-intake](k030-lead-intake): a website contact form is saved, scored and answered with a Gmail draft. An LLM only extracts fields, fixed rules score, a person sends. Needs an OpenRouter key.
 
 ## Notes
 - All demo data is synthetic. No customer data, no credentials.
-- Follow along: linkedin.com/in/dsadek-builds · X @dsadek_builds
+- Follow along: linkedin.com/in/dsadek-builds Â· X @dsadek_builds

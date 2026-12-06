@@ -66,6 +66,10 @@ Spam found 4 of 4, no hot lead classified as spam, validation cases 5 of 5. A re
 - The Gmail draft needs a Gmail credential; an OAuth app in Testing mode has refresh tokens that expire after 7 days.
 - After a UI import, set the workflow timezone yourself (the import does not carry it) and set the error workflow in the workflow settings.
 
+## Cost to run
+
+One model call per scored lead (a few hundred tokens). The model used here, `deepseek/deepseek-v4-flash` on OpenRouter, listed prices from about 0.03 USD per million input tokens on 6 December 2026, and some providers behind it charged more. The real cost of the test runs was not measured. n8n, the Data Table and the form page need your own hosting; the Gmail and Telegram nodes are free to use. The daily cap (`daily_llm_cap`, default 100) limits the number of model calls per day.
+
 ## How to use it
 
 1. Create a Data Table `k030_leads` with these columns: `ref, received_at, received_date, name, email, company, message, dedup_key, status, reject_reason, intent, service, budget_band, timeline, language` (strings), `score` (number), `category, flags` (strings), `llm_called` (boolean), `model, draft_status, execution_id` (strings).
