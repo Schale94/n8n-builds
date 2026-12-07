@@ -1,0 +1,964 @@
+{
+  "name": "K015 Airtable cleanup",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "name": "Daily schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        192
+      ],
+      "id": "k015-node-01"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-base",
+              "name": "base_id",
+              "value": "YOUR_BASE_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-table",
+              "name": "table_name",
+              "value": "visitors",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sheet",
+              "name": "sheet_id",
+              "value": "YOUR_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-ret",
+              "name": "retention_days",
+              "value": 14,
+              "type": "number"
+            },
+            {
+              "id": "cfg-max",
+              "name": "max_records_per_run",
+              "value": 500,
+              "type": "number"
+            },
+            {
+              "id": "cfg-dry",
+              "name": "dry_run",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "cfg-chat",
+              "name": "telegram_chat_id",
+              "value": "YOUR_TELEGRAM_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        288
+      ],
+      "id": "k015-node-02"
+    },
+    {
+      "parameters": {},
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        384
+      ],
+      "id": "k015-node-03"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $input.first().json;\nconst days = Number(cfg.retention_days);\nif (!(days >= 1)) throw new Error('retention_days must be a number of at least 1');\nconst today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zagreb', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst p = today.split('-');\nconst y = Number(p[0]); const m = Number(p[1]); const d = Number(p[2]);\nconst todayMs = Date.UTC(y, m - 1, d);\nconst cutoff = new Date(todayMs - days * 86400000).toISOString().slice(0, 10);\nconst dt = new Date(todayMs);\nconst dow = (dt.getUTCDay() + 6) % 7;\ndt.setUTCDate(dt.getUTCDate() - dow + 3);\nconst jan4 = new Date(Date.UTC(dt.getUTCFullYear(), 0, 4));\nconst wk = 1 + Math.round(((dt.getTime() - jan4.getTime()) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);\nconst week = dt.getUTCFullYear() + '-W' + String(wk).padStart(2, '0');\nreturn [{ json: Object.assign({}, cfg, { today: today, cutoff_date: cutoff, archived_week: week, run_id: String($execution.id || ''), run_at: new Date().toISOString() }) }];"
+      },
+      "name": "Compute cutoff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        288
+      ],
+      "id": "k015-node-04"
+    },
+    {
+      "parameters": {
+        "authentication": "airtableOAuth2Api",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Config\").first().json.base_id }}"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Config\").first().json.table_name }}"
+        },
+        "filterByFormula": "=AND({visit_date}, IS_BEFORE({visit_date}, DATETIME_PARSE('{{ $json.cutoff_date }}', 'YYYY-MM-DD')))",
+        "options": {}
+      },
+      "name": "Find old records",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        288
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "airtableOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Airtable account"
+        }
+      },
+      "id": "k015-node-05"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Compute cutoff').first().json;\nconst items = $input.all();\nconst base = { run_id: cfg.run_id, run_at: cfg.run_at, cutoff_date: cfg.cutoff_date, archived_week: cfg.archived_week, dry_run: cfg.dry_run };\nconst errItem = items.find(i => i.json && i.json.error);\nif (errItem) {\n  const e = errItem.json.error;\n  return [{ json: Object.assign({}, base, { route: 'search_error', found: 0, guard_rejected: 0, records: [], error_message: String((e && e.message) || e) }) }];\n}\nconst seen = {};\nconst records = [];\nlet found = 0;\nlet rejected = 0;\nitems.forEach(it => {\n  const r = it.json || {};\n  if (!r.id) return;\n  found += 1;\n  const f = r.fields || r;\n  const d = String(f.visit_date || '').slice(0, 10);\n  if (d.length !== 10 || !(d < cfg.cutoff_date)) { rejected += 1; return; }\n  if (seen[r.id]) return;\n  seen[r.id] = true;\n  records.push({ id: r.id, ref: String(f.ref || ''), visitor_name: String(f.visitor_name || ''), email: String(f.email || ''), visit_date: d, source: String(f.source || ''), notes: String(f.notes || '') });\n});\nconst limited = records.slice(0, Number(cfg.max_records_per_run));\nconst route = limited.length === 0 ? 'nothing' : 'work';\nreturn [{ json: Object.assign({}, base, { route: route, found: found, guard_rejected: rejected, records: limited }) }];"
+      },
+      "name": "Guard and prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        288
+      ],
+      "id": "k015-node-06"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "work"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "nothing"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "search_error"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Route run",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1120,
+        272
+      ],
+      "id": "k015-node-07"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Config\").first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "archive"
+        },
+        "options": {}
+      },
+      "name": "Read archive ids",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        224
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "k015-node-08"
+    },
+    {
+      "parameters": {
+        "jsCode": "const g = $('Guard and prepare').first().json;\nconst known = {};\n$input.all().forEach(i => { if (i.json && i.json.record_id) known[String(i.json.record_id)] = true; });\nconst fresh = g.records.filter(r => !known[r.id]);\nconst rows = fresh.map(r => [r.id, r.ref, r.visitor_name, r.email, r.visit_date, r.source, r.notes, g.run_at, g.archived_week, g.run_id]);\nreturn [{ json: { has_new: rows.length > 0, rows: rows, archived_new: rows.length, already_archived: g.records.length - rows.length } }];"
+      },
+      "name": "Split new and known",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        224
+      ],
+      "id": "k015-node-09"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.has_new }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Has new rows?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        224
+      ],
+      "id": "k015-node-10"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $(\"Config\").first().json.sheet_id }}/values/archive!A:J:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { values: $json.rows } }}",
+        "options": {}
+      },
+      "name": "Append archive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "k015-node-11"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Config\").first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "archive"
+        },
+        "options": {}
+      },
+      "name": "Verify archive",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        80
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "k015-node-12"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "stage",
+              "name": "stage",
+              "value": "sheet_error",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Mark sheet error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3360,
+        368
+      ],
+      "id": "k015-node-13"
+    },
+    {
+      "parameters": {
+        "jsCode": "const g = $('Guard and prepare').first().json;\nlet split = null;\ntry { split = $('Split new and known').first().json; } catch (e) { split = null; }\nlet conf = null;\ntry { conf = $('Confirm and batch').first().json; } catch (e) { conf = null; }\nconst first = ($input.first() && $input.first().json) || {};\nfunction countDeleted(name) {\n  try {\n    let n = 0;\n    $(name).all().forEach(i => { const rs = (i.json && i.json.records) || []; rs.forEach(r => { if (r.deleted) n += 1; }); });\n    return n;\n  } catch (e) { return 0; }\n}\nfunction countItems(name) {\n  try { return $(name).all().length; } catch (e) { return 0; }\n}\nconst sheetFailed = first.stage === 'sheet_error';\nconst pages = Math.max(1, Math.ceil(g.found / 100));\nconst confirmed = conf ? Number(conf.confirmed) : 0;\nconst mismatch = conf ? Number(conf.mismatch) : 0;\nconst attempted = (conf && !conf.no_delete) ? Math.ceil(confirmed / 10) : 0;\nconst retries = countItems('Retry delete');\nconst deleted = countDeleted('Delete batch') + countDeleted('Retry delete');\nconst calls = pages + attempted + retries;\nlet status = 'ok';\nif (g.route === 'search_error') status = 'search_error';\nelse if (g.route === 'nothing') status = 'nothing_to_do';\nelse if (sheetFailed) status = 'sheet_error';\nelse if (!g.dry_run && deleted < confirmed) status = 'delete_partial';\nelse if (mismatch > 0) status = 'verify_mismatch';\nelse if (g.dry_run) status = 'dry_run';\nconst failed = (g.dry_run || g.route !== 'work' || sheetFailed) ? 0 : confirmed - deleted;\nconst row = [g.run_id, g.run_at, g.cutoff_date, g.dry_run, g.found, g.guard_rejected, split ? split.already_archived : 0, (split && !sheetFailed) ? split.archived_new : 0, confirmed, deleted, failed, calls, status];\nconst bad = ['search_error', 'sheet_error', 'delete_partial', 'verify_mismatch'];\nconst alertText = bad.indexOf(status) >= 0 ? 'K015 ' + status.split('_').join(' ') + ', run ' + g.run_id + ', deleted ' + deleted + ' of ' + confirmed : '';\nreturn [{ json: { row: row, status: status, deleted: deleted, airtable_calls: calls, alert_text: alertText } }];"
+      },
+      "name": "Build run row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3584,
+        224
+      ],
+      "id": "k015-node-14"
+    },
+    {
+      "parameters": {
+        "jsCode": "const g = $('Guard and prepare').first().json;\nconst inSheet = {};\n$input.all().forEach(i => { if (i.json && i.json.record_id) inSheet[String(i.json.record_id)] = true; });\nconst confirmed = g.records.filter(r => inSheet[r.id]);\nconst mismatch = g.records.length - confirmed.length;\nconst out = [];\nif (!g.dry_run) {\n  for (let i = 0; i < confirmed.length; i += 10) {\n    const ids = confirmed.slice(i, i + 10).map(r => r.id);\n    out.push({ json: { ids: ids, qs: ids.map(x => 'records%5B%5D=' + x).join('&'), confirmed: confirmed.length, mismatch: mismatch, no_delete: false } });\n  }\n}\nif (out.length === 0) out.push({ json: { ids: [], qs: '', no_delete: true, confirmed: confirmed.length, mismatch: mismatch } });\nreturn out;"
+      },
+      "name": "Confirm and batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        80
+      ],
+      "id": "k015-node-15"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.no_delete }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Delete needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2688,
+        80
+      ],
+      "id": "k015-node-16"
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://api.airtable.com/v0/{{ $(\"Config\").first().json.base_id }}/{{ encodeURIComponent($(\"Config\").first().json.table_name) }}?{{ $json.qs }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableOAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "name": "Delete batch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2912,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "airtableOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Airtable account"
+        }
+      },
+      "id": "k015-node-17"
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "resume": "timeInterval",
+        "unit": "seconds"
+      },
+      "name": "Wait 30s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3136,
+        80
+      ],
+      "id": "k015-node-18"
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://api.airtable.com/v0/{{ $(\"Config\").first().json.base_id }}/{{ encodeURIComponent($(\"Config\").first().json.table_name) }}?{{ $json.qs }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableOAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "name": "Retry delete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3360,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "airtableOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Airtable account"
+        }
+      },
+      "id": "k015-node-19"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $(\"Config\").first().json.sheet_id }}/values/runs!A:M:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { values: [$json.row] } }}",
+        "options": {}
+      },
+      "name": "Append run log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3808,
+        224
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "k015-node-20"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Build run row\").first().json.alert_text }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Needs alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4032,
+        224
+      ],
+      "id": "k015-node-21"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Config\").first().json.telegram_chat_id }}",
+        "text": "={{ $(\"Build run row\").first().json.alert_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4256,
+        224
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "id": "k015-node-22"
+    },
+    {
+      "parameters": {
+        "jsCode": "const batches = $('Confirm and batch').all();\nconst out = [];\n$input.all().forEach((it, idx) => {\n  if (!(it.json && it.json.error)) return;\n  const pi = it.pairedItem && it.pairedItem.item !== undefined ? it.pairedItem.item : idx;\n  const b = batches[pi];\n  if (b && b.json && b.json.qs) out.push({ json: { qs: b.json.qs } });\n});\nif (out.length === 0) out.push({ json: { none: true } });\nreturn out;"
+      },
+      "name": "Collect failures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        -80
+      ],
+      "id": "k015-node-23"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.none }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Any failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        -80
+      ],
+      "id": "k015-node-24"
+    }
+  ],
+  "connections": {
+    "Daily schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Compute cutoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute cutoff": {
+      "main": [
+        [
+          {
+            "node": "Find old records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find old records": {
+      "main": [
+        [
+          {
+            "node": "Guard and prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard and prepare": {
+      "main": [
+        [
+          {
+            "node": "Route run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route run": {
+      "main": [
+        [
+          {
+            "node": "Read archive ids",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build run row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build run row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read archive ids": {
+      "main": [
+        [
+          {
+            "node": "Split new and known",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split new and known": {
+      "main": [
+        [
+          {
+            "node": "Has new rows?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has new rows?": {
+      "main": [
+        [
+          {
+            "node": "Append archive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verify archive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append archive": {
+      "main": [
+        [
+          {
+            "node": "Verify archive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark sheet error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark sheet error": {
+      "main": [
+        [
+          {
+            "node": "Build run row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify archive": {
+      "main": [
+        [
+          {
+            "node": "Confirm and batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm and batch": {
+      "main": [
+        [
+          {
+            "node": "Delete needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete needed?": {
+      "main": [
+        [
+          {
+            "node": "Delete batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build run row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete batch": {
+      "main": [
+        [
+          {
+            "node": "Collect failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect failures": {
+      "main": [
+        [
+          {
+            "node": "Any failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any failed?": {
+      "main": [
+        [
+          {
+            "node": "Build run row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 30s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 30s": {
+      "main": [
+        [
+          {
+            "node": "Retry delete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry delete": {
+      "main": [
+        [
+          {
+            "node": "Build run row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build run row": {
+      "main": [
+        [
+          {
+            "node": "Append run log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append run log": {
+      "main": [
+        [
+          {
+            "node": "Needs alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs alert?": {
+      "main": [
+        [
+          {
+            "node": "Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Zagreb",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
