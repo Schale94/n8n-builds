@@ -1,0 +1,16 @@
+file_name,doc_type,doc_number,reference_number,shipper,consignee,origin,destination,pieces,gross_weight_kg,issue_date,exp_status,exp_flags
+bol_01.pdf,bol,SMPL26120101,,SAMPLE Alpha Trading Ltd,SAMPLE Eastport Retail,NLRTM,HRRJK,420,18400,2026-12-02,ok,
+bol_02.pdf,bol,SMPL26120102,,SAMPLE Brightwave Foods,SAMPLE Fjord Hardware,DEHAM,SIKOP,310,12750,2026-12-03,needs_review,container_check_digit
+bol_03.pdf,bol,SMPL26120103,,SAMPLE Corvus Components,SAMPLE Garnet Pharma,CNSHA,BEANR,96,9120,2026-12-04,ok,
+bol_04.pdf,bol,SMPL26120104,,SAMPLE Delta Textiles,SAMPLE Harbor Home,SGSIN,ITGOA,1250,21800,2026-12-05,ok,
+awb_01.pdf,awb,811-81140743,,SAMPLE Alpha Trading Ltd,SAMPLE Eastport Retail,ZAG,FRA,12,340,2026-12-02,ok,
+awb_02.pdf,awb,811-81200910,,SAMPLE Brightwave Foods,SAMPLE Fjord Hardware,AMS,JFK,4,75,2026-12-03,ok,
+awb_03.pdf,awb,811-81333563,,SAMPLE Corvus Components,SAMPLE Garnet Pharma,HKG,DXB,30,620,2026-12-04,needs_review,awb_check_digit
+awb_04.pdf,awb,811-81402834,,SAMPLE Delta Textiles,SAMPLE Harbor Home,LHR,SIN,8,210,2026-12-06,ok,
+pod_01.pdf,pod,,SMPL26120101,,J. Sample (SAMPLE Eastport Retail),,,420,,2026-12-12,ok,
+pod_02.pdf,pod,,811-81140743,,K. Example (SAMPLE Eastport Retail),,,12,,2026-12-04,ok,
+pod_03.pdf,pod,,SMPL26120103,,L. Sample (SAMPLE Garnet Pharma),,,94,,2026-12-14,needs_review,pieces_mismatch
+pod_04.pdf,pod,,SMPL26129999,,M. Example (SAMPLE Harbor Home),,,50,,2026-12-15,needs_review,orphan_pod
+bol_05.pdf,bol,SMPL26120101,,SAMPLE Alpha Trading Ltd,SAMPLE Eastport Retail,NLRTM,HRRJK,420,18400,2026-12-02,duplicate,
+notext_01.pdf,,,,,,,,,,,needs_review,no_text_layer
+other_01.pdf,unknown,,,,,,,,,,needs_review,unknown_doc_type

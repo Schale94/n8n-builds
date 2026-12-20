@@ -1,0 +1,16 @@
+processed_at,file_name,doc_type,doc_number,reference_number,shipper,consignee,origin,destination,pieces,gross_weight_kg,issue_date,status,flags,dup_of,llm_model
+2026-12-20 12:24:10,awb_01.pdf,awb,811-81140743,,SAMPLE Alpha Trading Ltd,SAMPLE Eastport Retail,ZAG,FRA,12,340,2026-12-02,duplicate,,awb_01.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,awb_02.pdf,awb,811-81200910,,SAMPLE Brightwave Foods,SAMPLE Fjord Hardware,AMS,JFK,4,75,2026-03-12,duplicate,,awb_02.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,awb_03.pdf,awb,811-81333563,,SAMPLE Corvus Components,SAMPLE Garnet Pharma,HKG,DXB,30,620,2026-12-04,duplicate,awb_check_digit,awb_03.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,awb_04.pdf,awb,811-81402834,,SAMPLE Delta Textiles,SAMPLE Harbor Home,LHR,SIN,8,210,2026-12-06,duplicate,,awb_04.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,bol_01.pdf,bol,SMPL26120101,,SAMPLE Alpha Trading Ltd,SAMPLE Eastport Retail,NLRTM,HRRJK,420,18400,2026-12-02,duplicate,,bol_01.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,bol_02.pdf,bol,SMPL26120102,,SAMPLE Brightwave Foods,SAMPLE Fjord Hardware,DEHAM,SIKOP,310,12750,2026-12-03,duplicate,container_check_digit,bol_02.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,bol_03.pdf,bol,SMPL26120103,,SAMPLE Corvus Components,SAMPLE Garnet Pharma,CNSHA,BEANR,96,9120,2026-12-04,duplicate,,bol_03.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,bol_04.pdf,bol,SMPL26120104,,SAMPLE Delta Textiles,SAMPLE Harbor Home,SGSIN,ITGOA,1250,21800,2026-12-05,duplicate,,bol_04.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,bol_05.pdf,bol,SMPL26120101,,SAMPLE Alpha Trading Ltd,SAMPLE Eastport Retail,NLRTM,HRRJK,420,18400,2026-12-02,duplicate,,bol_01.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,other_01.pdf,unknown,,,,,,,,,,needs_review,unknown_doc_type,,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,pod_01.pdf,pod,,SMPL26120101,,J. Sample (SAMPLE Eastport Retail),,,420,,2026-12-12,duplicate,,pod_01.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,pod_02.pdf,pod,,811-81140743,,K. Example (SAMPLE Eastport Retail),,,12,,2026-12-04,duplicate,,pod_02.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,pod_03.pdf,pod,,SMPL26120103,,L. Sample (SAMPLE Garnet Pharma),,,94,,2026-12-14,duplicate,"pieces_mismatch, condition_exception",pod_03.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:10,pod_04.pdf,pod,,SMPL26129999,,M. Example (SAMPLE Harbor Home),,,50,,2026-12-15,duplicate,orphan_pod,pod_04.pdf,deepseek/deepseek-v4-flash
+2026-12-20 12:24:12,notext_01.pdf,,,,,,,,,,,needs_review,no_text_layer,,
