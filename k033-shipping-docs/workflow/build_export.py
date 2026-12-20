@@ -40,10 +40,10 @@ add("Read sheet", "n8n-nodes-base.googleSheets", 4.7, [1696, 16], {"resource": "
     executeOnce=True, alwaysOutputData=True, credentials=GS)
 code("Apply rules", [1920, 16], "apply_rules.js")
 sheets_append("Save rows", [2144, 16])
-sheets_append("Save LLM error", [1696, 208]); sheets_append("Save no text", [1184, 400]); sheets_append("Save extract error", [672, 448])
-row("Row extract error", [672, 560], "error", "extract_failed", "={{ $json.file_name }}")
-row("Row no text", [1184, 500], "needs_review", "no_text_layer", "={{ $json.file_name }}")
-row("Row LLM error", [1472, 300], "error", "llm_error", "={{ $json.file_name }}")
+sheets_append("Save LLM error", [1920, 240]); sheets_append("Save no text", [1344, 448]); sheets_append("Save extract error", [896, 528])
+row("Row extract error", [672, 528], "error", "extract_failed", "={{ $json.file_name }}")
+row("Row no text", [1120, 448], "needs_review", "no_text_layer", "={{ $json.file_name }}")
+row("Row LLM error", [1696, 240], "error", "llm_error", "={{ $json.file_name }}")
 add("Note", "n8n-nodes-base.stickyNote", 1, [0, -200], {"content": "## K033 Shipping documents (synthetic)\nThe model reads, the rules decide. Status ok only when no rule raised a flag.\nSet the Sheet id and credentials, keep the tab name `documents` and its 16 header columns (see README).", "height": 160, "width": 520})
 def c(a, b, i=0): return {"node": b, "type": "main", "index": 0}
 conn = {}

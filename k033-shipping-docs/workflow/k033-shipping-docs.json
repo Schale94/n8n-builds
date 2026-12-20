@@ -293,8 +293,8 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1696,
-        208
+        1920,
+        240
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -333,8 +333,8 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1184,
-        400
+        1344,
+        448
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -373,8 +373,8 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        672,
-        448
+        896,
+        528
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -422,7 +422,7 @@
       "typeVersion": 3.4,
       "position": [
         672,
-        560
+        528
       ]
     },
     {
@@ -463,8 +463,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1184,
-        500
+        1120,
+        448
       ]
     },
     {
@@ -505,8 +505,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1472,
-        300
+        1696,
+        240
       ]
     },
     {
