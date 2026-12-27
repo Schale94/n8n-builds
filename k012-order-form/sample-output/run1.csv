@@ -1,0 +1,18 @@
+order_id,submitted_at,customer,email,phone,delivery_date,item_count,total_qty,status,flags,pdf_link,note,items_hash
+ORD-20261225-644,2026-12-25T12:38:56.087Z,SAMPLE Case 1 Trading,case1@example.com,+1 555 0101,2027-06-15,1,24,ok,,PDF_LINK_REMOVED,,6fb5ad69
+ORD-20261225-645,2026-12-25T12:38:56.107Z,SAMPLE Case 2 Trading,case2@example.com,+1 555 0102,2027-06-15,2,58,ok,,PDF_LINK_REMOVED,Deliver to loading dock B,3e80f84a
+ORD-20261225-646,2026-12-25T12:38:56.136Z,SAMPLE Case 3 Trading,case3@example.com,+1 555 0103,2027-06-15,3,117,ok,,PDF_LINK_REMOVED,,63fb5b63
+ORD-20261225-647,2026-12-25T12:38:56.156Z,SAMPLE Case 4 Trading,case4@example.com,+1 555 0104,2027-06-15,4,10,ok,,PDF_LINK_REMOVED,,aa7e501e
+ORD-20261225-648,2026-12-25T12:39:07.820Z,SAMPLE Case 5 Trading,case5@example.com,+1 555 0105,2027-06-15,5,534,ok,,PDF_LINK_REMOVED,,237a529e
+ORD-20261225-649,2026-12-25T12:39:08.212Z,SAMPLE Case 6 Trading,case6@example.com,+1 555 0106,2027-06-15,2,70,ok,,PDF_LINK_REMOVED,,a581dd04
+ORD-20261225-650,2026-12-25T12:39:09.302Z,SAMPLE Case 7 Trading,case7@example.com,+1 555 0107,2027-06-15,0,0,needs_review,no_items,,,
+ORD-20261225-651,2026-12-25T12:39:10.152Z,SAMPLE Case 8 Trading,case8@example.com,+1 555 0108,2027-06-15,2,6,needs_review,partial_item@L2,,,2db049cb
+ORD-20261225-652,2026-12-25T12:39:20.461Z,SAMPLE Case 9 Trading,case9@example.com,+1 555 0109,2027-06-15,1,0,needs_review,qty_invalid@L1,,,226a5a93
+ORD-20261225-653,2026-12-25T12:39:21.235Z,SAMPLE Case 10 Trading,case10@example.com,+1 555 0110,2027-06-15,2,4,needs_review,qty_invalid@L2,,,3363eff4
+ORD-20261225-654,2026-12-25T12:39:22.077Z,SAMPLE Case 11 Trading,case11@example.com,+1 555 0111,2027-06-15,1,0,needs_review,qty_invalid@L1,,,3ce96a91
+ORD-20261225-655,2026-12-25T12:39:22.938Z,SAMPLE Case 12 Trading,case12@example.com,+1 555 0112,2027-06-15,1,0,needs_review,qty_over_limit@L1,,,3df38db2
+ORD-20261225-656,2026-12-25T12:39:33.343Z,SAMPLE Case 13 Trading,case13@example.com,+1 555 0113,2027-06-15,1,12,needs_review,value_not_in_lookups@L1,,,3faff4ff
+ORD-20261225-657,2026-12-25T12:39:34.648Z,SAMPLE Case 14 Trading,case14@example.com,+1 555 0114,2020-01-15,1,20,needs_review,delivery_date_past,,,6226bc81
+ORD-20261225-658,2026-12-25T12:39:35.650Z,SAMPLE Case 15 Trading,case15@example.com,+1 555 0115,2027-06-15,1,9,needs_review,formula_like_text,,"=SUM(1,1)",226a5a9c
+ORD-20261225-659,2026-12-25T12:39:36.559Z,SAMPLE Case 16 Trading,case16@example.com,+1 555 0116,2027-06-15,2,40,ok,,PDF_LINK_REMOVED,,9bc8ba26
+ORD-20261225-660,2026-12-25T12:39:53.233Z,SAMPLE Case 16 Trading,case16@example.com,+1 555 0116,2027-06-15,2,40,needs_review,possible_duplicate,,,9bc8ba26

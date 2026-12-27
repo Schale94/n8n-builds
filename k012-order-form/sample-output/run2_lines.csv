@@ -1,0 +1,32 @@
+order_id,line_no,item_type,size,color,material,finish,packaging,qty
+ORD-20261225-661,1,tote bag,small,natural,cotton,matte,bulk,24
+ORD-20261225-662,1,tote bag,small,natural,cotton,matte,bulk,10
+ORD-20261225-662,2,mug,medium,black,ceramic,glossy,individual bag,48
+ORD-20261225-663,1,tote bag,small,natural,cotton,matte,bulk,5
+ORD-20261225-663,2,mug,medium,black,ceramic,glossy,individual bag,12
+ORD-20261225-663,3,notebook,large,navy,paper,washed,box of 6,100
+ORD-20261225-664,1,tote bag,small,natural,cotton,matte,bulk,1
+ORD-20261225-664,2,mug,medium,black,ceramic,glossy,individual bag,2
+ORD-20261225-664,3,notebook,large,navy,paper,washed,box of 6,3
+ORD-20261225-664,4,coaster set,extra large,olive,wood,oiled,carton of 20,4
+ORD-20261225-665,1,tote bag,small,natural,cotton,matte,bulk,500
+ORD-20261225-665,2,mug,medium,black,ceramic,glossy,individual bag,7
+ORD-20261225-665,3,notebook,large,navy,paper,washed,box of 6,8
+ORD-20261225-665,4,coaster set,extra large,olive,wood,oiled,carton of 20,9
+ORD-20261225-665,5,tote bag,small,white,jute,matte,bulk,10
+ORD-20261225-666,1,tote bag,small,natural,cotton,matte,bulk,30
+ORD-20261225-666,3,mug,medium,black,ceramic,glossy,individual bag,40
+ORD-20261225-668,1,mug,medium,black,ceramic,glossy,individual bag,6
+ORD-20261225-668,2,mug,medium,black,ceramic,,individual bag,
+ORD-20261225-669,1,tote bag,small,natural,cotton,matte,bulk,0
+ORD-20261225-670,1,tote bag,small,natural,cotton,matte,bulk,4
+ORD-20261225-670,2,notebook,large,navy,paper,washed,box of 6,-3
+ORD-20261225-671,1,mug,medium,black,ceramic,glossy,individual bag,2.5
+ORD-20261225-672,1,coaster set,extra large,olive,wood,oiled,carton of 20,501
+ORD-20261225-673,1,mug,medium,magenta,ceramic,glossy,individual bag,12
+ORD-20261225-674,1,notebook,large,navy,paper,washed,box of 6,20
+ORD-20261225-675,1,tote bag,small,natural,cotton,matte,bulk,9
+ORD-20261225-676,1,notebook,large,navy,paper,washed,box of 6,15
+ORD-20261225-676,2,coaster set,extra large,olive,wood,oiled,carton of 20,25
+ORD-20261225-677,1,notebook,large,navy,paper,washed,box of 6,15
+ORD-20261225-677,2,coaster set,extra large,olive,wood,oiled,carton of 20,25

@@ -16,6 +16,7 @@ Real problems people have in daily computer work, fixed with n8n. Built in publi
 - [k020-invoice-intake](k020-invoice-intake): invoice PDFs from Gmail are read with fixed rules, saved to Drive and listed in a Sheet; duplicates and doubtful ones are flagged. No LLM.
 - [k030-lead-intake](k030-lead-intake): a website contact form is saved, scored and answered with a Gmail draft. An LLM only extracts fields, fixed rules score, a person sends. Needs an OpenRouter key.
 - [k033-shipping-docs](k033-shipping-docs): shipping documents (BOL, AWB, POD) as PDFs are read by an LLM that only extracts fields; fixed rules check check digits, links between documents and duplicates, and write the result to a Sheet. Needs an OpenRouter key.
+- [k012-order-form](k012-order-form): an online order form instead of a paper one. Drop-down lists come from a Google Sheet, fixed rules check the order, and only a valid one gets a PDF production order. No LLM.
 
 ## Notes
 - All demo data is synthetic. No customer data, no credentials.

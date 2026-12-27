@@ -1,0 +1,910 @@
+{
+  "name": "K012 Order form",
+  "nodes": [
+    {
+      "name": "Order form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        368
+      ],
+      "parameters": {
+        "formTitle": "Wholesale order",
+        "formDescription": "Step 1 of 2: customer and delivery. SAMPLE form, synthetic data only.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Company",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone",
+              "fieldType": "text"
+            },
+            {
+              "fieldLabel": "Delivery date",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Note",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "path": "k012-order-form",
+          "appendAttribution": false,
+          "buttonLabel": "Next: items"
+        }
+      },
+      "id": "fceb433b-31ef-5c9c-8cd3-2803d02d6278"
+    },
+    {
+      "name": "Read lookups",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        368
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "authentication": "oAuth2",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "lookups"
+        }
+      },
+      "id": "70632bd7-64d2-5d0f-acb9-c8acd04d1988"
+    },
+    {
+      "name": "Build item fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        368
+      ],
+      "parameters": {
+        "jsCode": "// Build item fields: JSON definition of the second form page (K012 v0.3).\n// Items 1 to 5, each six dropdowns filled from the `lookups` tab plus a quantity; item 1 is required.\n// An attribute without any value would give a required list nobody can fill in, so that is an error\n// (error output: the \"Form unavailable\" page).\nconst ATTRS = ['item_type', 'size', 'color', 'material', 'finish', 'packaging'];\n\nfunction buildItemFields(rows) {\n  const lists = {};\n  ATTRS.forEach((a) => {\n    lists[a] = [];\n    rows.forEach((r) => {\n      const v = r[a] === undefined || r[a] === null ? '' : String(r[a]).trim();\n      if (v !== '' && !lists[a].includes(v)) lists[a].push(v);\n    });\n  });\n  const empty = ATTRS.filter((a) => lists[a].length === 0);\n  if (empty.length) throw new Error('No values in the lookups tab for: ' + empty.join(', '));\n\n  const fields = [];\n  for (let n = 1; n <= 5; n++) {\n    ATTRS.forEach((a) => {\n      const f = { fieldLabel: 'Item ' + n + ' ' + a, fieldType: 'dropdown', fieldOptions: lists[a].map((v) => ({ option: v })) };\n      if (n === 1) f.requiredField = true;\n      fields.push(f);\n    });\n    const q = { fieldLabel: 'Item ' + n + ' qty', fieldType: 'number', placeholder: 'whole number' };\n    if (n === 1) q.requiredField = true;\n    fields.push(q);\n  }\n  return fields;\n}\n\nif (typeof $execution === 'undefined') {\n  // loaded by node tests\n  module.exports = { buildItemFields };\n} else {\n  const rows = $('Read lookups').all().map((i) => i.json);\n  return [{ json: { fields: JSON.stringify(buildItemFields(rows)) } }];\n}\n"
+      },
+      "onError": "continueErrorOutput",
+      "id": "0c187ba1-28ac-547d-806e-38d44929e078"
+    },
+    {
+      "name": "Form unavailable",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        448,
+        592
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "The order form is not available right now",
+        "completionMessage": "No order was saved. Please try again later or contact the company."
+      },
+      "id": "c45ea87a-47cd-500d-9f69-4d553261ab2d"
+    },
+    {
+      "name": "Order items",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        448,
+        368
+      ],
+      "parameters": {
+        "operation": "page",
+        "defineForm": "json",
+        "jsonOutput": "={{ $json.fields }}",
+        "options": {
+          "formTitle": "Order items",
+          "formDescription": "Step 2 of 2: up to 5 items. Item 1 is required; leave unused items empty.",
+          "buttonLabel": "Submit order",
+          "appendAttribution": false
+        }
+      },
+      "id": "ff3db5bb-ea35-500e-9053-e8af319df776"
+    },
+    {
+      "name": "Validate order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        368
+      ],
+      "parameters": {
+        "jsCode": "// Validate order: source of truth for the \"Validate order\" Code node (K012 v0.3).\n// Pure rules, no LLM. Tested outside n8n by tests/rules.test.js.\n// An item is six attributes (values come from the `lookups` tab of the Sheet) plus a quantity.\n\nconst ATTRS = ['item_type', 'size', 'color', 'material', 'finish', 'packaging'];\nconst MAX_QTY = 500;\nconst MAX_ITEMS = 5;\n\nfunction str(v) {\n  return v === undefined || v === null ? '' : String(v).trim();\n}\n\nfunction todayInZagreb(now) {\n  return now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Zagreb' }); // YYYY-MM-DD\n}\n\nfunction hashString(s) {\n  let h = 5381;\n  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;\n  return (h >>> 0).toString(16);\n}\n\n// Text that Sheets could treat as a formula (formula injection).\nfunction startsWithFormulaChar(s) {\n  return /^[=+\\-@]/.test(s);\n}\n\n// rows of the lookups tab (one object per row, one key per attribute) -> { attr: [values] }\nfunction buildLookups(rows) {\n  const out = {};\n  ATTRS.forEach((a) => {\n    out[a] = [];\n    (rows || []).forEach((r) => {\n      const v = str(r && r[a]);\n      if (v !== '' && !out[a].includes(v)) out[a].push(v);\n    });\n  });\n  return out;\n}\n\nfunction validateOrder(form, ctx) {\n  const lookups = ctx.lookups;\n  const now = ctx.now;\n  const flags = [];\n  const flag = (name, line) => flags.push(line ? `${name}@L${line}` : name);\n\n  const lines = [];\n  for (let n = 1; n <= MAX_ITEMS; n++) {\n    const attrs = ATTRS.map((a) => str(form[`Item ${n} ${a}`]));\n    const qtyStr = str(form[`Item ${n} qty`]);\n    // empty items are skipped; the n8n form sends an empty number field as \"0\", so a lone 0 counts as empty\n    if (attrs.every((v) => v === '') && (qtyStr === '' || Number(qtyStr) === 0)) continue;\n    lines.push({ form_line: n, attrs, qtyStr });\n  }\n\n  let totalQty = 0;\n  for (const l of lines) {\n    const n = l.form_line;\n    const complete = l.attrs.every((v) => v !== '') && l.qtyStr !== '';\n    const q = Number(l.qtyStr);\n    if (!complete) {\n      flag('partial_item', n);\n      if (l.qtyStr !== '' && Number.isInteger(q) && q >= 1 && q <= MAX_QTY) totalQty += q;\n      continue;\n    }\n    if (!Number.isInteger(q) || q < 1) flag('qty_invalid', n);\n    else if (q > MAX_QTY) flag('qty_over_limit', n);\n    else totalQty += q;\n    l.attrs.forEach((v, i) => {\n      if (!lookups[ATTRS[i]].includes(v)) flag('value_not_in_lookups', n);\n    });\n  }\n\n  if (lines.length === 0) flag('no_items');\n\n  const dd = str(form['Delivery date']);\n  const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(dd);\n  let dateOk = false;\n  if (m) {\n    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));\n    dateOk = d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];\n  }\n  if (!dateOk) flag('delivery_date_invalid');\n  else if (dd < todayInZagreb(now)) flag('delivery_date_past');\n\n  const company = str(form['Company']);\n  const note = str(form['Note']);\n  if (startsWithFormulaChar(company) || startsWithFormulaChar(note)) flag('formula_like_text');\n\n  const itemsKey = lines.map((l) => [...l.attrs, l.qtyStr].map((x) => x.toLowerCase()).join('|')).join('#');\n  const itemsHash = lines.length ? hashString(itemsKey) : '';\n\n  const uniq = [...new Set(flags)].sort();\n  const orderId = `ORD-${todayInZagreb(now).replace(/-/g, '')}-${ctx.executionId}`;\n  return {\n    order_id: orderId,\n    submitted_at: now.toISOString(),\n    customer: company,\n    email: str(form['Email']),\n    phone: str(form['Phone']),\n    delivery_date: dd,\n    note,\n    item_count: lines.length,\n    total_qty: totalQty,\n    status: uniq.length === 0 ? 'ok' : 'needs_review',\n    flags: uniq.join(';'),\n    items_hash: itemsHash,\n    // line_no is the item number on the form, the same number the flags use (partial_item@L3)\n    lines: lines.map((l) => {\n      const o = { line_no: l.form_line };\n      ATTRS.forEach((a, k) => (o[a] = l.attrs[k]));\n      o.qty = l.qtyStr;\n      return o;\n    }),\n  };\n}\n\n// --- n8n Code node entry (skipped when loaded by node tests) ---\nif (typeof $execution === 'undefined') {\n  // loaded by node tests\n  module.exports = { validateOrder, buildLookups, startsWithFormulaChar, hashString, ATTRS };\n} else {\n  const safe = (name) => {\n    try {\n      return $(name).first().json;\n    } catch (e) {\n      return {};\n    }\n  };\n  let rows = [];\n  try {\n    rows = $('Read lookups').all().map((i) => i.json);\n  } catch (e) {\n    rows = [];\n  }\n  // Page 1 and page 2 of the form\n  const form = Object.assign({}, safe('Order form'), safe('Order items'));\n  const out = validateOrder(form, {\n    lookups: buildLookups(rows),\n    now: new Date(),\n    executionId: $execution.id,\n  });\n  return [{ json: out }];\n}\n"
+      },
+      "id": "fe57816e-58f0-50c0-8e69-5664f8be6ef6"
+    },
+    {
+      "name": "Read recent orders",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        368
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "authentication": "oAuth2",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "orders"
+        }
+      },
+      "id": "a887469a-271d-511e-977d-076362dbbacc"
+    },
+    {
+      "name": "Check duplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        368
+      ],
+      "parameters": {
+        "jsCode": "// Check duplicate: source of truth for the \"Check duplicate\" Code node (K012 v0.3).\n// Same email and same items (items_hash) within the window => possible_duplicate.\n// Input: the validated order and the rows of the `orders` tab; null means the tab could not be read,\n// and then the order goes to a person instead of being lost or passed unchecked.\n\nconst DUP_WINDOW_MIN = 10;\n\nfunction str(v) {\n  return v === undefined || v === null ? '' : String(v).trim();\n}\n\nfunction checkDuplicate(order, recent, now, windowMin) {\n  const out = Object.assign({}, order);\n  const addFlag = (name) => {\n    const flags = str(out.flags) === '' ? [] : str(out.flags).split(';');\n    flags.push(name);\n    out.flags = [...new Set(flags)].sort().join(';');\n    out.status = 'needs_review';\n  };\n  if (recent === null) {\n    addFlag('duplicate_check_failed');\n    return out;\n  }\n  if (!order.items_hash) return out;\n  const windowMs = windowMin * 60 * 1000;\n  const email = str(order.email).toLowerCase();\n  const dup = (recent || []).some((r) => {\n    const t = Date.parse(str(r.submitted_at));\n    return (\n      str(r.email).toLowerCase() === email &&\n      str(r.items_hash) === str(order.items_hash) &&\n      !Number.isNaN(t) &&\n      now.getTime() - t >= 0 &&\n      now.getTime() - t <= windowMs\n    );\n  });\n  if (dup) addFlag('possible_duplicate');\n  return out;\n}\n\n// Every row the Sheets node reads has a row_number. An empty tab gives one empty item.\n// Anything else (the node failed and passed its input or an error on) is not a read.\nfunction readRows(items) {\n  const rows = items.filter((r) => r && Object.keys(r).length > 0);\n  return rows.every((r) => r.row_number !== undefined) ? rows : null;\n}\n\nif (typeof $execution === 'undefined') {\n  // loaded by node tests\n  module.exports = { checkDuplicate, readRows };\n} else {\n  const order = $('Validate order').first().json;\n  let recent = null;\n  try {\n    recent = readRows($('Read recent orders').all().map((i) => i.json));\n  } catch (e) {\n    recent = null;\n  }\n  return [{ json: checkDuplicate(order, recent, new Date(), DUP_WINDOW_MIN) }];\n}\n"
+      },
+      "id": "63f12abe-605c-5cd7-9240-c5ace4279168"
+    },
+    {
+      "name": "Is valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        368
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "ok"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "7d21f3bb-0e45-57a7-922c-7d3075aa9907"
+    },
+    {
+      "name": "Build template data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        272
+      ],
+      "parameters": {
+        "jsCode": "// Build template data: replaceAllText requests for the Docs production order template (K012 v0.3).\n// Table row n holds item n of the form, so the row number equals line_no in the order_lines tab.\nconst ATTRS = ['item_type', 'size', 'color', 'material', 'finish', 'packaging'];\n\nfunction buildTemplateData(o) {\n  const rep = (key, value) => ({\n    replaceAllText: {\n      containsText: { text: '{{' + key + '}}', matchCase: true },\n      replaceText: value === undefined || value === null ? '' : String(value),\n    },\n  });\n  const requests = [\n    rep('order_id', o.order_id),\n    rep('customer', o.customer),\n    rep('delivery_date', o.delivery_date),\n    rep('note', o.note),\n  ];\n  for (let n = 1; n <= 5; n++) {\n    const l = o.lines.find((x) => x.line_no === n);\n    ATTRS.forEach((a, i) => requests.push(rep('l' + n + '_a' + (i + 1), l ? l[a] : '')));\n    requests.push(rep('l' + n + '_qty', l ? l.qty : ''));\n  }\n  return { requests, file_name: 'PO-' + o.order_id };\n}\n\nif (typeof $execution === 'undefined') {\n  // loaded by node tests\n  module.exports = { buildTemplateData };\n} else {\n  return [{ json: buildTemplateData($('Check duplicate').first().json) }];\n}\n"
+      },
+      "id": "9be34bba-79de-5894-aa42-008f7deeb978"
+    },
+    {
+      "name": "Copy template",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1568,
+        272
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      },
+      "parameters": {
+        "resource": "file",
+        "operation": "copy",
+        "authentication": "oAuth2",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_TEMPLATE_DOC_ID"
+        },
+        "name": "={{ $json.file_name }}",
+        "sameFolder": false,
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_FOLDER_ID"
+        }
+      },
+      "id": "07223bd1-2392-5c11-bcb8-893c1b040d50"
+    },
+    {
+      "name": "Fill template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1792,
+        192
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Docs account"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "=https://docs.googleapis.com/v1/documents/{{ $json.id }}:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDocsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: $('Build template data').first().json.requests }) }}"
+      },
+      "id": "a4b1e674-f9b1-5bec-ab2e-4b9c51867fac"
+    },
+    {
+      "name": "Export PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2016,
+        128
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      },
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "authentication": "oAuth2",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Copy template').first().json.id }}"
+        },
+        "options": {
+          "binaryPropertyName": "data",
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf"
+            }
+          },
+          "fileName": "={{ $('Build template data').first().json.file_name }}.pdf"
+        }
+      },
+      "id": "3f82605a-fb39-5398-8280-646c51ad3e5b"
+    },
+    {
+      "name": "Upload PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2240,
+        48
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      },
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "authentication": "oAuth2",
+        "inputDataFieldName": "data",
+        "name": "={{ $('Build template data').first().json.file_name }}.pdf",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_FOLDER_ID"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "id": "44e7306b-c332-579d-83d2-3a74a712b193"
+    },
+    {
+      "name": "Save order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2464,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/YOUR_SHEET_ID/values/orders!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Check duplicate').first().json.order_id, $('Check duplicate').first().json.submitted_at, $('Check duplicate').first().json.customer, $('Check duplicate').first().json.email, $('Check duplicate').first().json.phone, $('Check duplicate').first().json.delivery_date, $('Check duplicate').first().json.item_count, $('Check duplicate').first().json.total_qty, $('Check duplicate').first().json.status, $('Check duplicate').first().json.flags, $('Upload PDF').first().json.webViewLink, $('Check duplicate').first().json.note, $('Check duplicate').first().json.items_hash]] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "989c30ac-a042-5f2a-b8a8-807e193dd8af"
+    },
+    {
+      "name": "Save error row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2464,
+        368
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/YOUR_SHEET_ID/values/orders!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Check duplicate').first().json.order_id, $('Check duplicate').first().json.submitted_at, $('Check duplicate').first().json.customer, $('Check duplicate').first().json.email, $('Check duplicate').first().json.phone, $('Check duplicate').first().json.delivery_date, $('Check duplicate').first().json.item_count, $('Check duplicate').first().json.total_qty, 'error', ($('Check duplicate').first().json.flags ? $('Check duplicate').first().json.flags + ';' : '') + 'pdf_failed', '', $('Check duplicate').first().json.note, $('Check duplicate').first().json.items_hash]] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "258e1336-9d93-5cfe-ab76-4c6b54ccf80b"
+    },
+    {
+      "name": "Save review row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1344,
+        464
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/YOUR_SHEET_ID/values/orders!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Check duplicate').first().json.order_id, $('Check duplicate').first().json.submitted_at, $('Check duplicate').first().json.customer, $('Check duplicate').first().json.email, $('Check duplicate').first().json.phone, $('Check duplicate').first().json.delivery_date, $('Check duplicate').first().json.item_count, $('Check duplicate').first().json.total_qty, $('Check duplicate').first().json.status, $('Check duplicate').first().json.flags, '', $('Check duplicate').first().json.note, $('Check duplicate').first().json.items_hash]] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "e20c839d-ea66-596e-ba8b-8c6ba378463b"
+    },
+    {
+      "name": "Has items?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2688,
+        176
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Check duplicate').first().json.lines.length }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "f42fa4ba-f1a3-5090-accc-1396be205eb2"
+    },
+    {
+      "name": "Expand lines",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        80
+      ],
+      "parameters": {
+        "jsCode": "// Expand lines: the item rows of one order for the order_lines tab; order_id on every row (K012 v0.4).\n// Runs for every status. Incomplete or invalid items are written exactly as they were sent,\n// so the person who reviews the order can see them. Nothing is filtered or corrected here.\n// A quantity that is a whole number of at least 1 goes out as a number, so SUM works in the Sheet;\n// any other quantity (0, -5, 2.5, empty) stays the text that was sent.\n// Output: one item with all rows, so \"Save lines\" writes them in one request (all or none).\nconst ATTRS = ['item_type', 'size', 'color', 'material', 'finish', 'packaging'];\n// column order of the order_lines tab\nconst COLUMNS = ['order_id', 'line_no', ...ATTRS, 'qty', 'customer', 'delivery_date', 'submitted_at'];\n\nfunction sheetQty(q) {\n  return /^[1-9]\\d{0,14}$/.test(String(q)) ? Number(q) : q;\n}\n\nfunction expandLines(o) {\n  return (o.lines || []).map((l) => {\n    const row = { order_id: o.order_id, line_no: l.line_no };\n    ATTRS.forEach((a) => (row[a] = l[a]));\n    row.qty = sheetQty(l.qty);\n    row.customer = o.customer;\n    row.delivery_date = o.delivery_date;\n    row.submitted_at = o.submitted_at;\n    return row;\n  });\n}\n\nif (typeof $execution === 'undefined') {\n  // loaded by node tests\n  module.exports = { expandLines, COLUMNS };\n} else {\n  const rows = expandLines($('Check duplicate').first().json);\n  return [{ json: { values: rows.map((r) => COLUMNS.map((c) => r[c])) } }];\n}\n"
+      },
+      "id": "3ca08bd0-41ce-5999-a2b9-d01bbc14ecb8"
+    },
+    {
+      "name": "Save lines",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3136,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/YOUR_SHEET_ID/values/order_lines!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: $json.values }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "60f4ce9a-d32f-5cbe-b9bd-1ebbec2d58ca"
+    },
+    {
+      "name": "Done",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        3360,
+        176
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "={{ $('Save order').isExecuted ? 'Order received' : 'Order sent for review' }}",
+        "completionMessage": "={{ $('Save order').isExecuted ? 'Order ' + $('Check duplicate').first().json.order_id + ' received.' : 'We have your order ' + $('Check duplicate').first().json.order_id + ', but it is not accepted yet. A person will check it first. You do not need to send it again.' }}"
+      },
+      "id": "d69ac311-bb69-5d1c-9aa4-8a61f3ef3a0a"
+    },
+    {
+      "name": "Items not saved",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        3360,
+        -48
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Your order is incomplete on our side",
+        "completionMessage": "={{ 'Order ' + $('Check duplicate').first().json.order_id + ' is not accepted yet: we could not save its items. Please contact the company and give this order ID.' }}"
+      },
+      "id": "aca3a4e2-b92c-5879-8784-c62eb2249799"
+    },
+    {
+      "name": "Order not saved",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        2688,
+        592
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Your order was not saved",
+        "completionMessage": "={{ 'Something went wrong on our side and order ' + $('Check duplicate').first().json.order_id + ' is not accepted. Please contact the company and give this order ID.' }}"
+      },
+      "id": "ac6796b6-4122-5595-8240-06e69afb5aca"
+    },
+    {
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -96
+      ],
+      "parameters": {
+        "content": "## K012 Order form\nTwo-page form (page 2 is filled from the lookups tab), rule-based validation (no LLM), order and item rows for every status, PDF production order from a Docs template for valid orders. Synthetic data only.",
+        "color": 4,
+        "width": 3616,
+        "height": 880
+      },
+      "id": "833978fe-d1ca-5881-a6ba-f8d04808869b"
+    }
+  ],
+  "connections": {
+    "Order form": {
+      "main": [
+        [
+          {
+            "node": "Read lookups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lookups": {
+      "main": [
+        [
+          {
+            "node": "Build item fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build item fields": {
+      "main": [
+        [
+          {
+            "node": "Order items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Form unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order items": {
+      "main": [
+        [
+          {
+            "node": "Validate order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate order": {
+      "main": [
+        [
+          {
+            "node": "Read recent orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read recent orders": {
+      "main": [
+        [
+          {
+            "node": "Check duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check duplicate": {
+      "main": [
+        [
+          {
+            "node": "Is valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is valid?": {
+      "main": [
+        [
+          {
+            "node": "Build template data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save review row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build template data": {
+      "main": [
+        [
+          {
+            "node": "Copy template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copy template": {
+      "main": [
+        [
+          {
+            "node": "Fill template",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save error row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill template": {
+      "main": [
+        [
+          {
+            "node": "Export PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save error row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export PDF": {
+      "main": [
+        [
+          {
+            "node": "Upload PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save error row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload PDF": {
+      "main": [
+        [
+          {
+            "node": "Save order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save error row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save order": {
+      "main": [
+        [
+          {
+            "node": "Has items?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Order not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save review row": {
+      "main": [
+        [
+          {
+            "node": "Has items?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Order not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save error row": {
+      "main": [
+        [
+          {
+            "node": "Has items?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Order not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has items?": {
+      "main": [
+        [
+          {
+            "node": "Expand lines",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand lines": {
+      "main": [
+        [
+          {
+            "node": "Save lines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save lines": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Items not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Zagreb"
+  }
+}
