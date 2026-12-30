@@ -1,0 +1,471 @@
+{
+  "name": "K034 Carrier audit",
+  "nodes": [
+    {
+      "name": "Upload files",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        480
+      ],
+      "parameters": {
+        "authentication": "none",
+        "formTitle": "Carrier invoice audit",
+        "formDescription": "Upload the shipments you sent and one carrier invoice. Nothing is billed or sent, the result goes to the Google Sheet.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Shipments CSV",
+              "fieldName": "shipments",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".csv",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Carrier invoice CSV",
+              "fieldName": "carrier_invoice",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".csv",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "path": "k034-carrier-audit",
+          "buttonLabel": "Check invoice",
+          "appendAttribution": false
+        }
+      },
+      "id": "c7de86f6-9db2-64c3-950d-8ae46ed2e33f"
+    },
+    {
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        480
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "include": "all",
+        "options": {
+          "stripBinary": false
+        },
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "spreadsheet_id",
+              "value": "YOUR_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "gid_exceptions",
+              "value": -1,
+              "type": "number"
+            },
+            {
+              "id": "c3",
+              "name": "gid_ready_to_bill",
+              "value": -1,
+              "type": "number"
+            },
+            {
+              "id": "c4",
+              "name": "gid_charges",
+              "value": -1,
+              "type": "number"
+            },
+            {
+              "id": "c5",
+              "name": "gid_runs",
+              "value": -1,
+              "type": "number"
+            },
+            {
+              "id": "c6",
+              "name": "tolerance",
+              "value": 0.5,
+              "type": "number"
+            },
+            {
+              "id": "c7",
+              "name": "currency",
+              "value": "USD",
+              "type": "string"
+            },
+            {
+              "id": "c8",
+              "name": "invoice_columns",
+              "value": 270,
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "fa535ffb-25e1-fd20-3416-52f9be21e06e"
+    },
+    {
+      "name": "Read shipments CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        480
+      ],
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "shipments",
+        "options": {
+          "enableBOM": true,
+          "headerRow": true,
+          "includeEmptyCells": true,
+          "skipRecordsWithErrors": {
+            "value": {
+              "enabled": false
+            }
+          }
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "id": "dd1d2c1f-ec72-05d4-bc38-1dd80891e613"
+    },
+    {
+      "name": "Pick invoice file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        416
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const source = $('Config').first();\nreturn [{ json: {}, binary: { carrier_invoice: source.binary.carrier_invoice } }];"
+      },
+      "executeOnce": true,
+      "onError": "continueErrorOutput",
+      "id": "03de0a7b-457d-07ac-f40b-c2fd64494b13"
+    },
+    {
+      "name": "Read invoice CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        336
+      ],
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "carrier_invoice",
+        "options": {
+          "enableBOM": true,
+          "headerRow": false,
+          "includeEmptyCells": true,
+          "skipRecordsWithErrors": {
+            "value": {
+              "enabled": false
+            }
+          }
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "id": "d6eea2a5-ff49-8fb5-2f26-858510499220"
+    },
+    {
+      "name": "Read charge history",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        272
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Config').first().json.spreadsheet_id }}/values/charges!A1:L",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "valueRenderOption",
+              "value": "UNFORMATTED_VALUE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueErrorOutput",
+      "id": "2191b174-acca-d44b-f26f-38ff6923d3c4"
+    },
+    {
+      "name": "Reconcile",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Compare one carrier invoice with the shipments that were sent. No LLM, amounts in cents.\nconst cfg = $('Config').first().json;\nconst shipmentRows = $('Read shipments CSV').all().map((i) => i.json).filter((r, i) => i === 0 || Object.values(r).some((v) => String(v ?? '').trim()));\nconst invoiceRows = $('Read invoice CSV').all().map((i) => i.json);\nconst history = ($input.first().json.values || []).slice(1);\nconst runId = String($execution.id);\n\nconst text = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst safe = (v) => text(v).replace(/[^A-Za-z0-9 _.-]/g, '').slice(0, 40);\nconst cents = (v) => {\n  const t = text(v).replace(/^-\\s+/, '-');\n  return /^-?\\d+(\\.\\d{1,2})?$/.test(t) ? Math.round(parseFloat(t) * 100) : null;\n};\nconst money = (c) => (c === null ? '' : c / 100);\nconst stop = (code, message) => [{ json: { proceed: false, code, message } }];\nconst invoiceKey = (v) => text(v).replace(/^0+/, '');\n\nconst gids = ['exceptions', 'ready_to_bill', 'charges', 'runs'].map((t) => Number(cfg['gid_' + t]));\nif (gids.some((g) => !Number.isInteger(g) || g < 0) || new Set(gids).size !== 4) return stop('config_tabs', 'Config needs four different tab ids (the number after gid= in the address of each tab). Nothing was written.');\n\n// 1. File checks. Any failure stops the run before anything is written.\nconst need = ['shipment_id', 'tracking_number', 'client', 'ship_date', 'expected_cost'];\nif (!shipmentRows.length || !Object.keys(shipmentRows[0]).length) return stop('empty_shipments', 'The shipments file has no rows.');\nconst missing = need.filter((c) => !(c in shipmentRows[0]));\nif (missing.length) return stop('shipments_columns', 'The shipments file is missing: ' + missing.join(', ') + '. Are the two files swapped?');\n\nconst COL = { date: 5, number: 6, total: 11, lead: 14, tracking: 21, category: 35, cls: 44, code: 45, description: 46, net: 53 };\nconst cells = invoiceRows.map((r) => (Array.isArray(r.row) ? r.row : Object.values(r)));\nif (!cells.length || !cells[0].length) return stop('empty_invoice', 'The invoice file has no rows.');\nconst badWidth = cells.findIndex((r) => r.length !== Number(cfg.invoice_columns));\nif (badWidth >= 0) return stop('invoice_columns', `Invoice row ${badWidth + 1} has ${cells[badWidth].length} columns, expected ${cfg.invoice_columns}. Are the two files swapped?`);\n\nconst lines = cells.map((r, i) => {\n  const at = (k) => text(r[COL[k] - 1]);\n  return { line: i + 1, date: at('date'), number: at('number'), total: at('total'), tracking: at('tracking'),\n    key: at('lead') || at('tracking'), category: at('category').toUpperCase(), cls: at('cls').toUpperCase(), code: at('code') || at('description'),\n    description: at('description'), raw: at('net'), amount: cents(at('net')) };\n});\nconst invoice = lines[0].number;\nif (!invoice) return stop('invoice_number', 'The invoice number is empty.');\nif (lines.some((l) => l.number !== invoice)) return stop('several_invoices', 'The file contains more than one invoice. Upload one invoice at a time.');\nif (lines.some((l) => l.total !== lines[0].total)) return stop('invoice_total', 'The invoice total is not the same on every row.');\nconst stated = cents(lines[0].total);\nif (stated === null) return stop('invoice_total', 'The invoice total cannot be read.');\nif (history.some((h) => invoiceKey(h[1]) === invoiceKey(invoice))) return stop('already_processed', `Invoice ${safe(invoice)} was already processed. Nothing was written.`);\nconst unreadable = lines.filter((l) => l.amount === null).map((l) => l.line);\nif (unreadable.length) return stop('unreadable_amount', `The amount cannot be read in ${unreadable.length} invoice row(s): ${unreadable.slice(0, 10).join(', ')}${unreadable.length > 10 ? ', ...' : ''}. Correct the file and send it again. Nothing was written.`);\nconst charged = lines.reduce((sum, l) => sum + l.amount, 0);\nif (charged !== stated) return stop('invoice_total', `The charges add up to ${money(charged)}, the invoice says ${money(stated)}. Nothing was written.`);\n\n// 2. Group the charges per shipment (lead number, or the tracking number when there is no lead).\nconst BASE = new Set(['FRT', 'FSC']);\nconst chargeKey = (tracking, code, amount) => `${tracking}|${code}|${amount}`;\nconst billedBefore = new Set();\nconst chargesBefore = new Set();\nfor (const h of history) {\n  if (text(h[4])) billedBefore.add(text(h[4]));\n  if (text(h[5])) {\n    billedBefore.add(text(h[5]));\n    chargesBefore.add(chargeKey(text(h[5]), text(h[6]), cents(h[10])));\n  }\n}\nconst shipments = new Map();\nconst results = [];\nfor (const s of shipmentRows) {\n  const key = text(s.tracking_number);\n  if (!key) { results.push({ key: '', shipment: s, expected: cents(s.expected_cost), billed: null, flags: ['missing_tracking'] }); continue; }\n  if (!shipments.has(key)) shipments.set(key, []);\n  shipments.get(key).push(s);\n}\nconst groups = new Map();\nfor (const l of lines) {\n  const flag = !l.key ? 'missing_tracking' : /^\\d(\\.\\d+)?E\\+?\\d+$/i.test(l.key) ? 'invalid_tracking' : null;\n  if (flag) {\n    results.push({ key: l.key, shipment: null, expected: null, billed: l.amount, flags: [flag] });\n    continue;\n  }\n  if (!groups.has(l.key)) groups.set(l.key, []);\n  groups.get(l.key).push(l);\n}\n\n// 3. Rules.\nfor (const [key, group] of groups) {\n  const flags = new Set();\n  const found = shipments.get(key) || [];\n  const seen = new Set();\n  for (const l of group) {\n    const k = chargeKey(l.tracking, l.code, l.amount);\n    if (seen.has(k) || chargesBefore.has(k)) flags.add('duplicate_charge');\n    seen.add(k);\n    if (l.category === 'ADJ') flags.add('correction');\n    if (l.amount < 0) flags.add('credit');\n    else if (!BASE.has(l.cls)) flags.add('surcharge');\n  }\n  if (billedBefore.has(key) || group.some((l) => billedBefore.has(l.tracking))) flags.add('previously_billed');\n  if (!found.length) flags.add('not_in_shipments');\n  if (found.length > 1) flags.add('duplicate_shipment');\n  let expected = null;\n  if (found.length === 1) {\n    expected = cents(found[0].expected_cost);\n    if (expected === null || expected < 0) { expected = null; flags.add('missing_expected_cost'); }\n  }\n  const billed = group.reduce((sum, l) => sum + l.amount, 0);\n  if (expected !== null && !flags.has('previously_billed')\n    && Math.abs(billed - expected) > Math.round(Number(cfg.tolerance) * 100)) flags.add('cost_difference');\n  results.push({ key, shipment: found.length === 1 ? found[0] : null, ids: found.map((s) => text(s.shipment_id)).join(', '), expected, billed, flags: [...flags] });\n}\nconst notBilled = [...shipments.keys()].filter((k) => !groups.has(k)).flatMap((k) => shipments.get(k));\n\n// 4. Control total. Nothing may disappear between the invoice and the result.\nconst ok = results.filter((r) => !r.flags.length);\nconst review = results.filter((r) => r.flags.length);\nconst sum = (list) => list.reduce((t, r) => t + (r.billed || 0), 0);\nif (sum(ok) + sum(review) !== charged) return stop('control_total', 'Internal check failed: the result does not add up to the invoice rows.');\n\n// 5. One atomic request for all four tabs. Text goes as stringValue, never as a formula.\nconst cell = (v) => (v === '' || v === null || v === undefined ? {} : { userEnteredValue: typeof v === 'number' ? { numberValue: v } : { stringValue: String(v) } });\nconst append = (sheetId, rows) => ({ appendCells: { sheetId: Number(sheetId), fields: 'userEnteredValue', rows: rows.map((r) => ({ values: r.map(cell) })) } });\nconst client = (r) => text(r.shipment && r.shipment.client);\nconst shipmentId = (r) => r.ids || text(r.shipment && r.shipment.shipment_id);\nconst exceptions = review.map((r) => [runId, invoice, r.key, shipmentId(r), client(r), money(r.expected), money(r.billed),\n  r.expected === null || r.billed === null ? '' : money(r.billed - r.expected), r.flags.join(', '), '']);\nconst ready = ok.map((r) => [runId, invoice, r.key, shipmentId(r), client(r), money(r.billed), cfg.currency]);\nconst charges = lines.map((l) => [runId, invoice, l.date, l.line, l.key, l.tracking, l.code, l.description, l.cls, l.category, money(l.amount), l.raw]);\nconst run = [[runId, invoice, lines[0].date, ok.length, review.length, notBilled.length, money(sum(ok)), money(sum(review)), money(charged), money(stated),\n  notBilled.map((s) => text(s.shipment_id)).join(', ')]];\nconst requests = [append(cfg.gid_exceptions, exceptions), append(cfg.gid_ready_to_bill, ready), append(cfg.gid_charges, charges), append(cfg.gid_runs, run)]\n  .filter((r) => r.appendCells.rows.length);\nconst message = `Invoice ${safe(invoice)}: ${ok.length} ready to bill, ${review.length} to review, ${notBilled.length} not on this invoice. `\n  + `Charges: ${money(charged).toFixed(2)} ${safe(cfg.currency)}, equal to the invoice total.`;\nreturn [{ json: { proceed: true, code: 'ok', message, body: { requests }, results: results.map((r) => ({ key: r.key, flags: r.flags, billed: r.billed })), not_billed: notBilled.map((s) => text(s.tracking_number)) } }];\n"
+      },
+      "onError": "continueErrorOutput",
+      "id": "fad857d5-c329-e6b6-7a00-7175c80bc7fe"
+    },
+    {
+      "name": "Safe to write?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1568,
+        128
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.proceed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      },
+      "id": "4ed97aea-f19a-1a25-97fe-2065bfe4544c"
+    },
+    {
+      "name": "Write audit (atomic)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1792,
+        48
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Config').first().json.spreadsheet_id }}:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "74e6e6a0-4346-0855-9067-566465833668"
+    },
+    {
+      "name": "Result page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Invoice checked",
+        "completionMessage": "={{ $('Reconcile').first().json.message }}"
+      },
+      "id": "9d828035-3067-2582-50f0-1349b749c39a"
+    },
+    {
+      "name": "Problem page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        2016,
+        464
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Invoice not processed",
+        "completionMessage": "={{ $json.proceed === false ? $json.message : 'The files could not be processed. Check the file format and the Google Sheets connection, then send the same files again.' }}"
+      },
+      "executeOnce": true,
+      "id": "67106b67-608d-f98f-ac22-177d142a2e4f"
+    }
+  ],
+  "connections": {
+    "Upload files": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read shipments CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read shipments CSV": {
+      "main": [
+        [
+          {
+            "node": "Pick invoice file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick invoice file": {
+      "main": [
+        [
+          {
+            "node": "Read invoice CSV",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Problem page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read invoice CSV": {
+      "main": [
+        [
+          {
+            "node": "Read charge history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read charge history": {
+      "main": [
+        [
+          {
+            "node": "Reconcile",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Problem page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile": {
+      "main": [
+        [
+          {
+            "node": "Safe to write?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Problem page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe to write?": {
+      "main": [
+        [
+          {
+            "node": "Write audit (atomic)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Problem page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write audit (atomic)": {
+      "main": [
+        [
+          {
+            "node": "Result page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Problem page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Zagreb"
+  },
+  "active": false
+}

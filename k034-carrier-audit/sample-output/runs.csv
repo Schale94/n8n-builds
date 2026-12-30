@@ -1,0 +1,3 @@
+run_id,invoice_number,invoice_date,ready_to_bill,needs_review,not_billed,ready_total,review_total,charges_read,invoice_total,not_billed_shipments
+697,0000034001,2026-12-19,29,12,2,290,122.51,412.51,412.51,"S-038, S-040"
+698,0000034002,2026-12-26,4,2,0,40,16,56,56,
